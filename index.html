@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The True North</title>
+<meta name="description" content="A watercolour map of Westeros beyond the Wall, drawn in code, with the lore, legends and theories of the far north. An unofficial fan map.">
+<script src="./vendor/react.production.min.js"></script>
+<script src="./vendor/react-dom.production.min.js"></script>
+<script src="./vendor/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#f6f3eb;overflow:hidden}
+.tn{--paper:#f6f3eb;--ink:#26313a;--soft:#4f5a63;--line:rgba(38,49,58,0.45);--red:#a23327;--blue:#1f6480;position:relative;width:100%;height:100vh;height:100dvh;overflow:hidden;background:var(--paper);color:var(--ink);font-family:'IM Fell English','Iowan Old Style',Palatino,Georgia,serif;font-size:17px;line-height:1.4}
+.tn.night{--paper:#1b2227;--ink:#e9e6dc;--soft:#b4bcc0;--line:rgba(233,230,220,0.45);--red:#e39a86;--blue:#8fc4da}
+.tn *{box-sizing:border-box}
+:where(.tn) button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer}
+.tn button:focus-visible,.tn a:focus-visible,.tn input:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.tn-map{position:absolute;inset:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tn-top{position:absolute;left:0;top:0;width:322px;padding:26px 16px 0 30px}
+.tn-top h1{margin:0;line-height:0}
+.tn-title{display:block;width:264px;height:66px}
+.tn-line{margin:0 0 10px;font-style:italic;color:var(--soft);font-size:16.5px;line-height:1.3;white-space:nowrap}
+.tn{--wash:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20280%2048'%20preserveAspectRatio='none'%3E%3Cpath%20d='M5%208.5Q5%208.5%2015.2%206.1Q25.3%203.6%2035.5%203.8Q45.6%204%2055.8%203Q65.9%201.9%2076.1%202.5Q86.2%203.1%2096.4%202.9Q106.5%202.7%20116.7%202.6Q126.8%202.5%20137%202.8Q147.2%203.2%20157.3%202.5Q167.5%201.9%20177.6%202.2Q187.8%202.6%20197.9%202.9Q208.1%203.2%20218.2%203.3Q228.4%203.4%20238.5%203.2Q248.7%203.1%20258.8%203.7Q269%204.3%20268.5%206.8Q268%209.3%20265.5%2011.8Q263%2014.4%20266.5%2018.2Q270%2022.1%20266%2025.9Q262%2029.8%20265%2033.1Q268%2036.5%20266.5%2038.7Q265%2040.8%20267%2042.3Q269%2043.8%20258.8%2043.7Q248.7%2043.6%20238.5%2044Q228.4%2044.4%20218.2%2045Q208.1%2045.6%20197.9%2045.3Q187.8%2044.9%20177.6%2045.1Q167.5%2045.2%20157.3%2045.4Q147.2%2045.5%20137%2044.8Q126.8%2044.1%20116.7%2043.9Q106.5%2043.6%2096.4%2044.2Q86.2%2044.7%2076.1%2044.6Q65.9%2044.5%2055.8%2044.5Q45.6%2044.5%2035.5%2044.4Q25.3%2044.3%2015.2%2041.4L5%2038.5Q.6%2024%205%208.5ZM262.4%208.7Q269.7%208.9%20277%209.6Q269.7%2010.5%20262.4%2010.5ZM263.7%2017.6Q270.8%2017.9%20277.9%2019.2Q270.8%2020.8%20263.7%2020.8ZM262.5%2024.6Q267.8%2024.8%20273.2%2025.9Q267.8%2027.3%20262.5%2027.3ZM262.3%2033.3Q269.3%2033.6%20276.4%2034.6Q269.3%2035.8%20262.3%2035.8ZM259.8%2039.8Q266.5%2040.1%20273.1%2041.3Q266.5%2042.7%20259.8%2042.7Z'%20fill='%232b8a96'%20fill-opacity='0.2'/%3E%3Cpath%20d='M255%2044Q248.7%2043.6%20238.5%2044Q228.4%2044.4%20218.2%2045Q208.1%2045.6%20197.9%2045.3Q187.8%2044.9%20177.6%2045.1Q167.5%2045.2%20157.3%2045.4Q147.2%2045.5%20137%2044.8Q126.8%2044.1%20116.7%2043.9Q106.5%2043.6%2096.4%2044.2Q86.2%2044.7%2076.1%2044.6Q65.9%2044.5%2055.8%2044.5Q45.6%2044.5%2035.5%2044.4Q25.3%2044.3%2015.2%2041.4L5%2038.5Q.6%2024%205%208.5Q5%208.5%2015.2%206.1Q25.3%203.6%2035.5%203.8Q45.6%204%2055.8%203Q65.9%201.9%2076.1%202.5Q86.2%203.1%2096.4%202.9Q106.5%202.7%20116.7%202.6Q126.8%202.5%20137%202.8Q147.2%203.2%20157.3%202.5Q167.5%201.9%20177.6%202.2Q187.8%202.6%20197.9%202.9Q208.1%203.2%20218.2%203.3Q228.4%203.4%20238.5%203.2'%20fill='none'%20stroke='%230e4a5e'%20stroke-opacity='0.5'%20stroke-width='1.2'%20stroke-linecap='round'/%3E%3Cpath%20d='M5%207.7Q5%207.7%2015.2%205.3Q25.3%202.8%2035.5%202.8Q45.6%202.8%2055.8%202.7Q65.9%202.6%2076.1%202.4Q86.2%202.2%2096.4%202.7Q106.5%203.1%20116.7%203.1Q126.8%203%20137%203.5Q147.2%203.9%20157.3%203.6Q167.5%203.3%20177.6%203.6Q187.8%203.9%20197.9%203.8Q208.1%203.6%20218.2%203.5Q228.4%203.3%20238.5%203Q248.7%202.7%20258.8%202.5Q269%202.4%20268.5%204.9Q268%207.4%20265.5%2010.9Q263%2014.4%20266.5%2018.2Q270%2022.1%20266%2025.9Q262%2029.8%20265%2033.1Q268%2036.5%20266.5%2038.9Q265%2041.3%20267%2042.8Q269%2044.3%20258.8%2045Q248.7%2045.8%20238.5%2045.7Q228.4%2045.7%20218.2%2045.5Q208.1%2045.2%20197.9%2044.4Q187.8%2043.6%20177.6%2044.7Q167.5%2045.8%20157.3%2045.2Q147.2%2044.6%20137%2044.3Q126.8%2043.9%20116.7%2045Q106.5%2046%2096.4%2045.9Q86.2%2045.9%2076.1%2045.5Q65.9%2045.1%2055.8%2045.1Q45.6%2045%2035.5%2045.2Q25.3%2045.3%2015.2%2042.4L5%2039.6Q.6%2024%205%207.7Z'%20transform='translate(2%209)%20scale(.97%20.74)'%20fill='%232b8a96'%20fill-opacity='0.1'/%3E%3C/svg%3E");--wet:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20280%2048'%20preserveAspectRatio='none'%3E%3Cpath%20d='M5%208.5Q5%208.5%2015.2%206.1Q25.3%203.6%2035.5%203.8Q45.6%204%2055.8%203Q65.9%201.9%2076.1%202.5Q86.2%203.1%2096.4%202.9Q106.5%202.7%20116.7%202.6Q126.8%202.5%20137%202.8Q147.2%203.2%20157.3%202.5Q167.5%201.9%20177.6%202.2Q187.8%202.6%20197.9%202.9Q208.1%203.2%20218.2%203.3Q228.4%203.4%20238.5%203.2Q248.7%203.1%20258.8%203.7Q269%204.3%20268.5%206.8Q268%209.3%20265.5%2011.8Q263%2014.4%20266.5%2018.2Q270%2022.1%20266%2025.9Q262%2029.8%20265%2033.1Q268%2036.5%20266.5%2038.7Q265%2040.8%20267%2042.3Q269%2043.8%20258.8%2043.7Q248.7%2043.6%20238.5%2044Q228.4%2044.4%20218.2%2045Q208.1%2045.6%20197.9%2045.3Q187.8%2044.9%20177.6%2045.1Q167.5%2045.2%20157.3%2045.4Q147.2%2045.5%20137%2044.8Q126.8%2044.1%20116.7%2043.9Q106.5%2043.6%2096.4%2044.2Q86.2%2044.7%2076.1%2044.6Q65.9%2044.5%2055.8%2044.5Q45.6%2044.5%2035.5%2044.4Q25.3%2044.3%2015.2%2041.4L5%2038.5Q.6%2024%205%208.5ZM262.4%208.7Q269.7%208.9%20277%209.6Q269.7%2010.5%20262.4%2010.5ZM263.7%2017.6Q270.8%2017.9%20277.9%2019.2Q270.8%2020.8%20263.7%2020.8ZM262.5%2024.6Q267.8%2024.8%20273.2%2025.9Q267.8%2027.3%20262.5%2027.3ZM262.3%2033.3Q269.3%2033.6%20276.4%2034.6Q269.3%2035.8%20262.3%2035.8ZM259.8%2039.8Q266.5%2040.1%20273.1%2041.3Q266.5%2042.7%20259.8%2042.7Z'%20fill='%232b8a96'%20fill-opacity='0.34'/%3E%3Cpath%20d='M255%2044Q248.7%2043.6%20238.5%2044Q228.4%2044.4%20218.2%2045Q208.1%2045.6%20197.9%2045.3Q187.8%2044.9%20177.6%2045.1Q167.5%2045.2%20157.3%2045.4Q147.2%2045.5%20137%2044.8Q126.8%2044.1%20116.7%2043.9Q106.5%2043.6%2096.4%2044.2Q86.2%2044.7%2076.1%2044.6Q65.9%2044.5%2055.8%2044.5Q45.6%2044.5%2035.5%2044.4Q25.3%2044.3%2015.2%2041.4L5%2038.5Q.6%2024%205%208.5Q5%208.5%2015.2%206.1Q25.3%203.6%2035.5%203.8Q45.6%204%2055.8%203Q65.9%201.9%2076.1%202.5Q86.2%203.1%2096.4%202.9Q106.5%202.7%20116.7%202.6Q126.8%202.5%20137%202.8Q147.2%203.2%20157.3%202.5Q167.5%201.9%20177.6%202.2Q187.8%202.6%20197.9%202.9Q208.1%203.2%20218.2%203.3Q228.4%203.4%20238.5%203.2'%20fill='none'%20stroke='%230e4a5e'%20stroke-opacity='0.85'%20stroke-width='1.2'%20stroke-linecap='round'/%3E%3Cpath%20d='M5%207.7Q5%207.7%2015.2%205.3Q25.3%202.8%2035.5%202.8Q45.6%202.8%2055.8%202.7Q65.9%202.6%2076.1%202.4Q86.2%202.2%2096.4%202.7Q106.5%203.1%20116.7%203.1Q126.8%203%20137%203.5Q147.2%203.9%20157.3%203.6Q167.5%203.3%20177.6%203.6Q187.8%203.9%20197.9%203.8Q208.1%203.6%20218.2%203.5Q228.4%203.3%20238.5%203Q248.7%202.7%20258.8%202.5Q269%202.4%20268.5%204.9Q268%207.4%20265.5%2010.9Q263%2014.4%20266.5%2018.2Q270%2022.1%20266%2025.9Q262%2029.8%20265%2033.1Q268%2036.5%20266.5%2038.9Q265%2041.3%20267%2042.8Q269%2044.3%20258.8%2045Q248.7%2045.8%20238.5%2045.7Q228.4%2045.7%20218.2%2045.5Q208.1%2045.2%20197.9%2044.4Q187.8%2043.6%20177.6%2044.7Q167.5%2045.8%20157.3%2045.2Q147.2%2044.6%20137%2044.3Q126.8%2043.9%20116.7%2045Q106.5%2046%2096.4%2045.9Q86.2%2045.9%2076.1%2045.5Q65.9%2045.1%2055.8%2045.1Q45.6%2045%2035.5%2045.2Q25.3%2045.3%2015.2%2042.4L5%2039.6Q.6%2024%205%207.7Z'%20transform='translate(2%209)%20scale(.97%20.74)'%20fill='%232b8a96'%20fill-opacity='0.13'/%3E%3C/svg%3E")}
+.tn.night{--wash:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20280%2048'%20preserveAspectRatio='none'%3E%3Cpath%20d='M5%208.5Q5%208.5%2015.2%206.1Q25.3%203.6%2035.5%203.8Q45.6%204%2055.8%203Q65.9%201.9%2076.1%202.5Q86.2%203.1%2096.4%202.9Q106.5%202.7%20116.7%202.6Q126.8%202.5%20137%202.8Q147.2%203.2%20157.3%202.5Q167.5%201.9%20177.6%202.2Q187.8%202.6%20197.9%202.9Q208.1%203.2%20218.2%203.3Q228.4%203.4%20238.5%203.2Q248.7%203.1%20258.8%203.7Q269%204.3%20268.5%206.8Q268%209.3%20265.5%2011.8Q263%2014.4%20266.5%2018.2Q270%2022.1%20266%2025.9Q262%2029.8%20265%2033.1Q268%2036.5%20266.5%2038.7Q265%2040.8%20267%2042.3Q269%2043.8%20258.8%2043.7Q248.7%2043.6%20238.5%2044Q228.4%2044.4%20218.2%2045Q208.1%2045.6%20197.9%2045.3Q187.8%2044.9%20177.6%2045.1Q167.5%2045.2%20157.3%2045.4Q147.2%2045.5%20137%2044.8Q126.8%2044.1%20116.7%2043.9Q106.5%2043.6%2096.4%2044.2Q86.2%2044.7%2076.1%2044.6Q65.9%2044.5%2055.8%2044.5Q45.6%2044.5%2035.5%2044.4Q25.3%2044.3%2015.2%2041.4L5%2038.5Q.6%2024%205%208.5ZM262.4%208.7Q269.7%208.9%20277%209.6Q269.7%2010.5%20262.4%2010.5ZM263.7%2017.6Q270.8%2017.9%20277.9%2019.2Q270.8%2020.8%20263.7%2020.8ZM262.5%2024.6Q267.8%2024.8%20273.2%2025.9Q267.8%2027.3%20262.5%2027.3ZM262.3%2033.3Q269.3%2033.6%20276.4%2034.6Q269.3%2035.8%20262.3%2035.8ZM259.8%2039.8Q266.5%2040.1%20273.1%2041.3Q266.5%2042.7%20259.8%2042.7Z'%20fill='%238fb7c9'%20fill-opacity='0.17'/%3E%3Cpath%20d='M255%2044Q248.7%2043.6%20238.5%2044Q228.4%2044.4%20218.2%2045Q208.1%2045.6%20197.9%2045.3Q187.8%2044.9%20177.6%2045.1Q167.5%2045.2%20157.3%2045.4Q147.2%2045.5%20137%2044.8Q126.8%2044.1%20116.7%2043.9Q106.5%2043.6%2096.4%2044.2Q86.2%2044.7%2076.1%2044.6Q65.9%2044.5%2055.8%2044.5Q45.6%2044.5%2035.5%2044.4Q25.3%2044.3%2015.2%2041.4L5%2038.5Q.6%2024%205%208.5Q5%208.5%2015.2%206.1Q25.3%203.6%2035.5%203.8Q45.6%204%2055.8%203Q65.9%201.9%2076.1%202.5Q86.2%203.1%2096.4%202.9Q106.5%202.7%20116.7%202.6Q126.8%202.5%20137%202.8Q147.2%203.2%20157.3%202.5Q167.5%201.9%20177.6%202.2Q187.8%202.6%20197.9%202.9Q208.1%203.2%20218.2%203.3Q228.4%203.4%20238.5%203.2'%20fill='none'%20stroke='%23a9cdd8'%20stroke-opacity='0.5'%20stroke-width='1.2'%20stroke-linecap='round'/%3E%3Cpath%20d='M5%207.7Q5%207.7%2015.2%205.3Q25.3%202.8%2035.5%202.8Q45.6%202.8%2055.8%202.7Q65.9%202.6%2076.1%202.4Q86.2%202.2%2096.4%202.7Q106.5%203.1%20116.7%203.1Q126.8%203%20137%203.5Q147.2%203.9%20157.3%203.6Q167.5%203.3%20177.6%203.6Q187.8%203.9%20197.9%203.8Q208.1%203.6%20218.2%203.5Q228.4%203.3%20238.5%203Q248.7%202.7%20258.8%202.5Q269%202.4%20268.5%204.9Q268%207.4%20265.5%2010.9Q263%2014.4%20266.5%2018.2Q270%2022.1%20266%2025.9Q262%2029.8%20265%2033.1Q268%2036.5%20266.5%2038.9Q265%2041.3%20267%2042.8Q269%2044.3%20258.8%2045Q248.7%2045.8%20238.5%2045.7Q228.4%2045.7%20218.2%2045.5Q208.1%2045.2%20197.9%2044.4Q187.8%2043.6%20177.6%2044.7Q167.5%2045.8%20157.3%2045.2Q147.2%2044.6%20137%2044.3Q126.8%2043.9%20116.7%2045Q106.5%2046%2096.4%2045.9Q86.2%2045.9%2076.1%2045.5Q65.9%2045.1%2055.8%2045.1Q45.6%2045%2035.5%2045.2Q25.3%2045.3%2015.2%2042.4L5%2039.6Q.6%2024%205%207.7Z'%20transform='translate(2%209)%20scale(.97%20.74)'%20fill='%238fb7c9'%20fill-opacity='0.08'/%3E%3C/svg%3E");--wet:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20280%2048'%20preserveAspectRatio='none'%3E%3Cpath%20d='M5%208.5Q5%208.5%2015.2%206.1Q25.3%203.6%2035.5%203.8Q45.6%204%2055.8%203Q65.9%201.9%2076.1%202.5Q86.2%203.1%2096.4%202.9Q106.5%202.7%20116.7%202.6Q126.8%202.5%20137%202.8Q147.2%203.2%20157.3%202.5Q167.5%201.9%20177.6%202.2Q187.8%202.6%20197.9%202.9Q208.1%203.2%20218.2%203.3Q228.4%203.4%20238.5%203.2Q248.7%203.1%20258.8%203.7Q269%204.3%20268.5%206.8Q268%209.3%20265.5%2011.8Q263%2014.4%20266.5%2018.2Q270%2022.1%20266%2025.9Q262%2029.8%20265%2033.1Q268%2036.5%20266.5%2038.7Q265%2040.8%20267%2042.3Q269%2043.8%20258.8%2043.7Q248.7%2043.6%20238.5%2044Q228.4%2044.4%20218.2%2045Q208.1%2045.6%20197.9%2045.3Q187.8%2044.9%20177.6%2045.1Q167.5%2045.2%20157.3%2045.4Q147.2%2045.5%20137%2044.8Q126.8%2044.1%20116.7%2043.9Q106.5%2043.6%2096.4%2044.2Q86.2%2044.7%2076.1%2044.6Q65.9%2044.5%2055.8%2044.5Q45.6%2044.5%2035.5%2044.4Q25.3%2044.3%2015.2%2041.4L5%2038.5Q.6%2024%205%208.5ZM262.4%208.7Q269.7%208.9%20277%209.6Q269.7%2010.5%20262.4%2010.5ZM263.7%2017.6Q270.8%2017.9%20277.9%2019.2Q270.8%2020.8%20263.7%2020.8ZM262.5%2024.6Q267.8%2024.8%20273.2%2025.9Q267.8%2027.3%20262.5%2027.3ZM262.3%2033.3Q269.3%2033.6%20276.4%2034.6Q269.3%2035.8%20262.3%2035.8ZM259.8%2039.8Q266.5%2040.1%20273.1%2041.3Q266.5%2042.7%20259.8%2042.7Z'%20fill='%238fb7c9'%20fill-opacity='0.28'/%3E%3Cpath%20d='M255%2044Q248.7%2043.6%20238.5%2044Q228.4%2044.4%20218.2%2045Q208.1%2045.6%20197.9%2045.3Q187.8%2044.9%20177.6%2045.1Q167.5%2045.2%20157.3%2045.4Q147.2%2045.5%20137%2044.8Q126.8%2044.1%20116.7%2043.9Q106.5%2043.6%2096.4%2044.2Q86.2%2044.7%2076.1%2044.6Q65.9%2044.5%2055.8%2044.5Q45.6%2044.5%2035.5%2044.4Q25.3%2044.3%2015.2%2041.4L5%2038.5Q.6%2024%205%208.5Q5%208.5%2015.2%206.1Q25.3%203.6%2035.5%203.8Q45.6%204%2055.8%203Q65.9%201.9%2076.1%202.5Q86.2%203.1%2096.4%202.9Q106.5%202.7%20116.7%202.6Q126.8%202.5%20137%202.8Q147.2%203.2%20157.3%202.5Q167.5%201.9%20177.6%202.2Q187.8%202.6%20197.9%202.9Q208.1%203.2%20218.2%203.3Q228.4%203.4%20238.5%203.2'%20fill='none'%20stroke='%23dfeaf0'%20stroke-opacity='0.85'%20stroke-width='1.2'%20stroke-linecap='round'/%3E%3Cpath%20d='M5%207.7Q5%207.7%2015.2%205.3Q25.3%202.8%2035.5%202.8Q45.6%202.8%2055.8%202.7Q65.9%202.6%2076.1%202.4Q86.2%202.2%2096.4%202.7Q106.5%203.1%20116.7%203.1Q126.8%203%20137%203.5Q147.2%203.9%20157.3%203.6Q167.5%203.3%20177.6%203.6Q187.8%203.9%20197.9%203.8Q208.1%203.6%20218.2%203.5Q228.4%203.3%20238.5%203Q248.7%202.7%20258.8%202.5Q269%202.4%20268.5%204.9Q268%207.4%20265.5%2010.9Q263%2014.4%20266.5%2018.2Q270%2022.1%20266%2025.9Q262%2029.8%20265%2033.1Q268%2036.5%20266.5%2038.9Q265%2041.3%20267%2042.8Q269%2044.3%20258.8%2045Q248.7%2045.8%20238.5%2045.7Q228.4%2045.7%20218.2%2045.5Q208.1%2045.2%20197.9%2044.4Q187.8%2043.6%20177.6%2044.7Q167.5%2045.8%20157.3%2045.2Q147.2%2044.6%20137%2044.3Q126.8%2043.9%20116.7%2045Q106.5%2046%2096.4%2045.9Q86.2%2045.9%2076.1%2045.5Q65.9%2045.1%2055.8%2045.1Q45.6%2045%2035.5%2045.2Q25.3%2045.3%2015.2%2042.4L5%2039.6Q.6%2024%205%207.7Z'%20transform='translate(2%209)%20scale(.97%20.74)'%20fill='%238fb7c9'%20fill-opacity='0.1'/%3E%3C/svg%3E")}
+.tn-find{position:relative;display:flex;align-items:center;height:50px;margin:0 0 0 -9px;padding:0 5px 0 9px;background:var(--wash) 0 0 / 100% 100% no-repeat}
+.tn-find:hover,.tn-find:focus-within{background-image:var(--wet)}
+.tn-find::after{content:'';position:absolute;left:44px;right:18px;bottom:8px;height:2px;border-radius:50% 50% 40% 60% / 100%;background:var(--ink);opacity:0}
+.tn-find:focus-within::after{opacity:1}
+.tn-lens{flex:none;width:30px;height:44px;display:flex;align-items:center;cursor:text}
+.tn-lens svg{display:block;width:25px;height:25px}
+.tn-input{flex:1;min-width:0;height:44px;margin:0;padding:0 2px 1px 5px;background:none;border:0;border-radius:0;-webkit-appearance:none;appearance:none;color:var(--ink);font:inherit;font-size:19px}
+.tn .tn-input:focus-visible{outline:none}
+.tn-input::-webkit-search-cancel-button{display:none}
+.tn-input::placeholder{color:var(--ink);opacity:0.86}
+.tn-slash{flex:none;margin-right:16px;font-style:italic;font-size:15px;color:var(--soft);pointer-events:none}
+.tn-find:focus-within .tn-slash{visibility:hidden}
+.tn-wipe{flex:none;width:44px;height:44px;margin-right:6px !important;padding:13px !important}
+.tn-wipe svg{display:block;width:18px;height:18px}
+.tn-body{position:absolute;left:0;top:178px;bottom:0;width:322px;padding:16px 18px 26px 30px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.tn-body h2{margin:0 0 3px;font-family:'IM Fell English SC','Iowan Old Style',Palatino,Georgia,serif;font-weight:400;font-size:19px;line-height:1.2}
+.tn-sec{margin:0 0 15px}
+.tn-dabs{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.tn-dab{display:flex !important;align-items:center;gap:10px;min-height:30px;width:100%}
+.tn-dab i{flex:none;width:21px;height:18px;border-radius:54% 46% 58% 42% / 47% 58% 42% 53%;border:1.3px solid var(--line)}
+.tn-dab:nth-child(even) i{border-radius:44% 56% 41% 59% / 56% 44% 60% 40%;transform:rotate(12deg)}
+.tn-dab:nth-child(3n) i{border-radius:60% 40% 47% 53% / 42% 55% 45% 58%;transform:rotate(-9deg)}
+.tn-dab[aria-pressed=true] i{border-color:transparent;background:radial-gradient(ellipse at 46% 44%,var(--c1) 0%,var(--c1) 42%,var(--c) 74%,var(--c2) 100%)}
+.tn-dab:hover span{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.tn-look{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tn-look button{display:block}
+.tn-look i{display:block;height:46px;border-radius:7% 5% 8% 4% / 14% 10% 16% 12%;opacity:0.62}
+.tn-look button[aria-pressed=true] i{opacity:1}
+.tn-look span{display:inline-block;margin-top:3px;border-bottom:2px solid transparent}
+.tn-look button[aria-pressed=true] span{border-bottom-color:var(--red)}
+.tn-look .ter{background:radial-gradient(circle at 22% 34%,#f8f6f1 0%,#f8f6f1 24%,rgba(248,246,241,0) 42%),radial-gradient(circle at 60% 72%,#2f6a43 0%,#2f6a43 20%,rgba(47,106,67,0) 40%),radial-gradient(circle at 88% 20%,#c6b27e 0%,#c6b27e 16%,rgba(198,178,126,0) 34%),linear-gradient(100deg,#d3e2ea,#a3bf74 58%,#7da457)}
+.tn-look .pol{background:linear-gradient(97deg,#ebe9e3 24%,#d9ceb2 25%,#d9ceb2 47%,#a6c2cf 48%,#a6c2cf 64%,#d26c55 65%,#d26c55 80%,#9dc27a 81%)}
+.tn-go{display:flex;flex-wrap:wrap;gap:0 16px}
+.tn-go button{min-height:30px;text-decoration:underline;text-decoration-color:var(--line);text-decoration-thickness:1px;text-underline-offset:4px}
+.tn-go button:hover{text-decoration-color:var(--ink)}
+.tn-trip{display:flex !important;align-items:center;gap:12px;width:100%;min-height:33px}
+.tn-trip svg{flex:none;width:38px;height:14px;overflow:visible}
+.tn-trip:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.tn-trip b{font-weight:400}
+.tn-steps{list-style:none;margin:2px 0 10px 18px;padding:0}
+.tn-steps li{display:flex;gap:12px;align-items:baseline;min-height:28px;color:var(--soft)}
+.tn-steps li i{flex:none;width:9px;height:9px;border-radius:50%;border:1.3px solid var(--line)}
+.tn-steps li.done{color:var(--ink)}
+.tn-steps li.done i{background:var(--ink);border-color:var(--ink)}
+.tn-steps li.here i{background:var(--red);border-color:var(--red)}
+.tn-small{font-size:15.5px;line-height:1.35;color:var(--soft)}
+.tn-link{min-height:34px;color:var(--red) !important;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.tn-hit{display:flex !important;gap:11px;width:calc(100% + 9px);min-height:50px;margin:0 0 1px -9px !important;padding:6px 14px 7px 9px !important}
+.tn-hit svg{flex:none;width:25px;height:25px;margin-top:-1px}
+.tn-hit>span{flex:1;min-width:0}
+.tn-hit b{display:block;font-weight:400;font-size:19px;line-height:1.2}
+.tn-hit u{text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:3px}
+.tn-hit .tn-small{display:block;line-height:1.28}
+.tn-hit em{margin-top:2px}
+.tn-hit:hover b{color:var(--red)}
+.tn-hit.at{background:var(--wash) 0 0 / 100% 100% no-repeat}
+.tn-said{margin:2px 0 8px}
+.tn-hits .tn-go{margin:6px 0 0}
+.tn-note h2:focus{outline:none}
+.tn-note h2{font-family:'IM Fell English','Iowan Old Style',Palatino,Georgia,serif;font-size:31px;line-height:1.06;margin:8px 0 2px;text-wrap:balance}
+.tn-note p{margin:0 0 12px;text-wrap:pretty}
+.tn-note canvas{display:block;width:84px;height:84px;margin:4px 0 0 -6px}
+.tn-tag{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.tn-tag i{flex:none;width:17px;height:14px;border-radius:54% 46% 58% 42% / 47% 58% 42% 53%}
+.tn-src{margin:16px 0 0;font-size:15px;line-height:1.35;color:var(--soft)}
+.tn-src a{display:block;color:var(--soft);padding:3px 0;text-decoration-thickness:1px;text-underline-offset:3px}
+.tn-src span{display:block;padding:3px 0}
+.tn-site h2{font-size:27px;line-height:1.1;margin:2px 0 4px}
+.tn-site h3{margin:0 0 1px;font-weight:400;font-style:italic;font-size:16px;line-height:1.3;color:var(--soft)}
+.tn-parts{display:flex;flex-wrap:wrap;gap:0 13px;margin:0 0 11px}
+.tn-parts button{min-height:27px;line-height:1.3;text-decoration:underline;text-decoration-color:var(--line);text-decoration-thickness:1px;text-underline-offset:4px}
+.tn-parts button:hover{text-decoration-color:currentColor}
+.tn-ways h2{font-size:27px;line-height:1.1;margin:2px 0 4px}
+.tn-ways h3{margin:14px 0 2px;font-weight:400;font-style:italic;font-size:17px;line-height:1.3}
+.tn-way{display:grid !important;grid-template-columns:27px 1fr;gap:0 11px;width:100%;padding:5px 0 6px;text-align:left !important;align-items:start}
+.tn-way i{display:block;width:27px;height:27px;margin-top:2px;border-radius:46% 54% 50% 50% / 54% 48% 52% 46%;color:#fbf8f0;font-style:normal;font-size:17px;line-height:26px;text-align:center}
+.tn-way b{display:block;font-weight:400;font-size:18px;line-height:1.25}
+.tn-way:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.tn-way .tn-small{display:block;line-height:1.3}
+.night .tn-way i{box-shadow:0 0 0 1px var(--line)}
+.tn-stills{margin:2px 0 13px}
+.tn-stills>div{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.tn-stills>div.one{grid-template-columns:1fr;max-width:380px}
+.tn-stills button{display:block;width:100%}
+.tn-stills img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;box-shadow:0 0 0 1px var(--line);border-radius:3px 2px 4px 2px}
+.tn-stills button:hover img{box-shadow:0 0 0 2px var(--ink)}
+.tn-stills p{margin:6px 0 0 !important;font-size:15px;line-height:1.3;color:var(--soft)}
+.tn-stills p i,.tn-big p i{display:inline-block;width:13px;height:11px;margin-right:7px;border-radius:54% 46% 58% 42% / 47% 58% 42% 53%}
+.tn-big{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:26px 30px 20px;background:var(--paper)}
+.tn-big img{display:block;min-height:0;max-width:100%;max-height:calc(100% - 96px);width:auto;height:auto;box-shadow:0 0 0 1px var(--line)}
+.tn-big p{margin:0;text-align:center;text-wrap:balance}
+.tn-big button{min-height:44px;padding:0 14px;font-size:18px}
+.tn-enter{display:block !important;margin:0 0 2px;font-size:18px !important}
+.tn-btns{position:absolute;right:34px;bottom:250px;width:44px}
+.tn-btns.low{bottom:34px}
+.tn-btns button{display:block;color:var(--ink);width:44px;height:44px;margin:0 0 7px;padding:12px;background:var(--paper);border-radius:48% 52% 46% 54% / 53% 47% 52% 48%}
+.tn-btns button:nth-child(2){border-radius:53% 47% 55% 45% / 46% 54% 47% 53%}
+.tn-btns button:nth-child(3){border-radius:46% 54% 50% 50% / 54% 48% 52% 46%}
+.tn-btns svg{display:block;width:20px;height:20px}
+.tn-pole{position:absolute;right:24px;bottom:32px;width:188px;text-align:center !important}
+.tn-pole canvas{display:block;width:168px;height:168px;margin:0 auto;border-radius:50%;background:#f6f3eb;box-shadow:0 0 0 5px #f6f3eb}
+.tn-pole span{display:inline-block;margin-top:9px;padding:1px 10px 2px;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.25;white-space:nowrap;border-radius:46% 54% 50% 50% / 56% 48% 52% 44%}
+.night .tn-dab[aria-pressed=true] i{border-color:var(--line)}
+.tn-tabs,.tn-shut,.tn-now{display:none}
+.tn-wait{position:absolute;left:322px;right:0;top:46%;text-align:center;font-style:italic;font-size:21px;color:var(--soft);pointer-events:none;transition:opacity 0.6s ease}
+@media (max-width:760px){
+  .tn-top{width:100%;display:flex;align-items:center;gap:14px;padding:9px 16px 0}
+  .tn-title{width:128px;height:34px}
+  .tn-line{display:none}
+  .tn-top:focus-within h1,.tn-top.seek h1{position:absolute;left:-600px}
+  .tn-find{flex:1;min-width:0;height:48px;margin:0 -6px 0 0;padding:0 2px 0 8px}
+  .tn-find::after{left:42px;bottom:7px}
+  .tn-lens{width:28px}
+  .tn-lens svg{width:23px;height:23px}
+  .tn-input{font-size:18px}
+  .tn-slash{display:none !important}
+  .tn-tabs{display:flex;position:absolute;left:0;right:0;bottom:0;height:56px;padding:0 16px;align-items:center;justify-content:space-between}
+  .tn-tabs button{height:48px;padding:0 6px;font-size:18px}
+  .tn-tabs button span{border-bottom:2px solid transparent;padding-bottom:1px}
+  .tn-tabs button[aria-expanded=true] span{border-bottom-color:var(--red)}
+  .tn-body{display:none;top:auto;bottom:56px;width:100%;max-height:min(54vh,460px);padding:24px 18px 18px;background:var(--paper);-webkit-mask:var(--edge) 0 0 / 1400px 22px repeat-x,linear-gradient(#000,#000) 0 21px / 100% 100% no-repeat;mask:var(--edge) 0 0 / 1400px 22px repeat-x,linear-gradient(#000,#000) 0 21px / 100% 100% no-repeat}
+  .tn-body.open{display:block}
+  .tn-body.hits{bottom:auto;top:59px;max-height:min(58vh,calc(var(--seen,100vh) - 67px));padding-top:8px;border-bottom:1.5px solid var(--ink);-webkit-mask:none;mask:none}
+  .tn-shut{display:block;position:sticky;top:-4px;float:right;width:44px;height:44px;margin:-8px -10px 0 8px;text-align:center !important;font-size:26px !important;line-height:44px !important;background:var(--paper) !important;border-radius:48% 52% 46% 54%;z-index:1}
+  .tn-dab,.tn-go button,.tn-parts button,.tn-trip{min-height:44px}
+  .tn-body.hits .tn-shut{display:none}
+  .tn-look{margin-right:48px}
+  .tn-steps{display:none}
+  .tn-now{display:flex;position:absolute;left:14px;right:14px;bottom:62px;padding:8px 14px;align-items:center;justify-content:space-between;gap:12px;background:var(--paper);border-radius:3% 2% 4% 2% / 18% 14% 20% 12%}
+  .tn-note canvas{float:left;width:62px;height:62px;margin:-4px 10px 0 -6px}
+  .tn-note h2{font-size:25px;margin-top:2px}
+  .tn-note .rest{clear:left;padding-top:4px}
+  .tn-big{padding:16px 14px}
+  .tn-btns,.tn-btns.low{right:16px;bottom:78px}
+  .tn-btns.up{display:none}
+  .tn-pole{right:13px;top:69px;bottom:auto;width:76px}
+  .tn-pole canvas{width:76px;height:76px;box-shadow:0 0 0 3px #f6f3eb}
+  .tn-pole span{display:none}
+  .tn-wait{left:0}
+}
+@media (prefers-reduced-motion:reduce){.tn-wait{transition:none}}
+</style>
+</helmet>
+<div ref="{{ rootRef }}" class="tn {{ themeCls }}">
+  <div ref="{{ hostRef }}" class="tn-map"></div>
+  <div class="tn-wait" role="status" style="opacity:{{ waitOpacity }}">{{ waitText }}</div>
+
+  <button ref="{{ poleBoxRef }}" class="tn-pole" onClick="{{ goPole }}" aria-label="The pole, place imagined. Show it on the map" style="display:{{ poleDisplay }}">
+    <canvas ref="{{ poleRef }}" aria-hidden="true"></canvas>
+    <span>The pole, place imagined</span>
+  </button>
+
+  <div ref="{{ btnRef }}" class="tn-btns {{ btnCls }}">
+    <button onClick="{{ zoomIn }}" aria-label="Zoom in"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 2.6C9.7 7 10.3 12.6 10 17.4M2.7 10.2C7 9.7 12.8 10.4 17.4 9.9"></path></svg></button>
+    <button onClick="{{ zoomOut }}" aria-label="Zoom out"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.7 10.2C7 9.7 12.8 10.4 17.4 9.9"></path></svg></button>
+    <button onClick="{{ fitAll }}" aria-label="Show the whole map"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7V2.8L7 2.6M13 2.6L17.4 2.8V7M17.4 13V17.2L13 17.4M7 17.4L2.6 17.2V13M8.4 5.6L11.4 6L10.8 9.4L12.2 12.2L9.6 14.6L8.2 11Z"></path></svg></button>
+  </div>
+
+  <div class="tn-top {{ topCls }}">
+    <h1><canvas ref="{{ titleRef }}" class="tn-title" aria-hidden="true"></canvas><span class="vh">Westeros, the true North</span></h1>
+    <p class="tn-line">The North, the Wall and what lies beyond</p>
+    <div class="tn-find">
+      <label for="tn-q" class="tn-lens"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="1.7" d="M10.2 3.2C5.9 3 3 6.2 3.1 10.1S6.3 17 10.3 16.9S17.2 13.8 17 9.8S13.9 3.4 9.4 3.3"></path><path stroke-width="1.1" d="M6.2 9.4C6.4 7.6 7.6 6.4 9.3 6.1"></path><path stroke-width="3" d="M15.6 15.4C17.4 17 18.8 18.8 20.7 20.6"></path></svg><span class="vh">Find a castle, house, river or tale</span></label>
+      <input id="tn-q" ref="{{ findRef }}" class="tn-input" type="search" role="combobox" aria-autocomplete="list" aria-controls="tn-list" aria-expanded="{{ listOpen }}" aria-activedescendant="{{ atId }}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" value="{{ query }}" onChange="{{ onQuery }}" onKeyDown="{{ onKey }}" placeholder="{{ askText }}">
+      <span class="tn-slash" aria-hidden="true" style="display:{{ slashDisplay }}">press /</span>
+      <button class="tn-wipe" onClick="{{ wipe }}" aria-label="Clear the search" style="display:{{ wipeDisplay }}"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4.4C8.4 8 11.8 11.8 16.2 15.8M16 4C12 8.4 8.2 11.6 4.2 16.1"></path></svg></button>
+    </div>
+  </div>
+
+  <div ref="{{ bodyRef }}" class="tn-body {{ bodyCls }}">
+    <button class="tn-shut" onClick="{{ shut }}" aria-label="Close">×</button>
+
+    <sc-if value="{{ showHits }}" hint-placeholder-val="{{ false }}">
+      <div class="tn-hits">
+        <p class="{{ saidCls }}" role="status">{{ saidText }}</p>
+        <div id="tn-list" role="listbox" aria-label="Names found">
+          <sc-for list="{{ results }}" as="p" hint-placeholder-count="3">
+            <button id="{{ p.hid }}" class="tn-hit {{ p.cls }}" role="option" tabindex="-1" aria-selected="{{ p.on }}" onClick="{{ p.pick }}">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="{{ p.ink }}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="{{ p.d }}"></path></svg>
+              <span><b>{{ p.a }}<u>{{ p.b }}</u>{{ p.c }}</b><span class="tn-small">{{ p.meta }}</span><sc-if value="{{ p.hasWhy }}" hint-placeholder-val="{{ false }}"><em class="tn-small">{{ p.why }}</em></sc-if></span>
+            </button>
+          </sc-for>
+        </div>
+        <sc-if value="{{ hasMore }}" hint-placeholder-val="{{ false }}"><button class="tn-link" onClick="{{ showMore }}">{{ moreText }}</button></sc-if>
+        <sc-if value="{{ noResults }}" hint-placeholder-val="{{ false }}">
+          <div>
+            <p class="tn-small" style="margin:0">You can look for a place, a house, a region or a river, or for someone a tale is about. These work:</p>
+            <div class="tn-go"><sc-for list="{{ tries }}" as="t" hint-placeholder-count="4"><button onClick="{{ t.go }}">{{ t.label }}</button></sc-for></div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showNote }}" hint-placeholder-val="{{ false }}">
+      <div class="tn-note">
+        <button class="tn-link tn-back" onClick="{{ closeSel }}" style="display:{{ backDisplay }}">{{ backText }}</button>
+        <sc-if value="{{ sel.hasEmblem }}" hint-placeholder-val="{{ true }}"><canvas ref="{{ emblemRef }}" aria-hidden="true"></canvas></sc-if>
+        <h2 ref="{{ nameRef }}" tabindex="-1">{{ sel.name }}</h2>
+        <p style="font-style:italic; color:var(--soft)">{{ sel.where }}</p>
+        <div class="rest">
+          <sc-if value="{{ sel.hasHouse }}" hint-placeholder-val="{{ false }}">
+            <p>{{ sel.house }}<sc-if value="{{ sel.hasWords }}" hint-placeholder-val="{{ false }}"><br><em>“{{ sel.words }}”</em></sc-if></p>
+          </sc-if>
+          <sc-if value="{{ sel.hasTag }}" hint-placeholder-val="{{ false }}">
+            <div class="tn-tag"><i aria-hidden="true" style="background:{{ sel.tagFg }}"></i><span>{{ sel.tagLabel }}</span></div>
+          </sc-if>
+          <p>{{ sel.blurb }}</p>
+          <sc-if value="{{ stills.any }}" hint-placeholder-val="{{ false }}">
+            <div class="tn-stills">
+              <div class="{{ stills.cls }}"><sc-for list="{{ stills.list }}" as="f" hint-placeholder-count="1"><button onClick="{{ f.open }}" aria-label="{{ f.label }}"><img src="{{ f.src }}" alt="{{ f.alt }}" width="2240" height="1260" loading="lazy" onError="{{ f.lost }}"></button></sc-for></div>
+              <p><i aria-hidden="true" style="background:{{ stills.ink }}"></i>{{ stills.cap }}</p>
+            </div>
+          </sc-if>
+          <sc-for list="{{ sel.notes }}" as="n" hint-placeholder-count="1"><p>{{ n.t }}</p></sc-for>
+          <sc-if value="{{ sel.hasOff }}" hint-placeholder-val="{{ false }}"><p class="tn-small">{{ sel.offText }} <button class="tn-link" onClick="{{ keepOn }}">{{ sel.keepText }}</button></p></sc-if>
+          <sc-if value="{{ sel.canEnter }}" hint-placeholder-val="{{ false }}"><button class="tn-link tn-enter" onClick="{{ enterSel }}">{{ sel.enterText }}</button></sc-if>
+          <sc-if value="{{ sel.isWay }}" hint-placeholder-val="{{ false }}"><button class="tn-link tn-enter" onClick="{{ showAllWays }}">Show every way past the Wall</button></sc-if>
+          <button class="tn-link" onClick="{{ zoomSel }}">{{ sel.travel }}</button>
+          <sc-if value="{{ sel.hasFoot }}" hint-placeholder-val="{{ false }}">
+            <div class="tn-src">
+              <sc-if value="{{ sel.hasSpot }}" hint-placeholder-val="{{ false }}"><p>{{ sel.spot }}</p></sc-if>
+              <sc-if value="{{ sel.approx }}" hint-placeholder-val="{{ false }}"><p>The books give no exact spot, so the map position is approximate.</p></sc-if>
+              <sc-if value="{{ sel.imagined }}" hint-placeholder-val="{{ false }}"><p>Place imagined: no source says where this is.</p></sc-if>
+              <sc-if value="{{ sel.hasSrc }}" hint-placeholder-val="{{ false }}">
+                <span>Sources</span>
+                <sc-for list="{{ sel.srcs }}" as="r" hint-placeholder-count="2">
+                  <sc-if value="{{ r.link }}" hint-placeholder-val="{{ true }}"><a href="{{ r.u }}" target="_blank" rel="noopener noreferrer">{{ r.t }}</a></sc-if>
+                  <sc-if value="{{ r.plain }}" hint-placeholder-val="{{ false }}"><span>{{ r.t }}</span></sc-if>
+                </sc-for>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showSite }}" hint-placeholder-val="{{ false }}">
+      <div class="tn-site">
+        <button class="tn-link" onClick="{{ leaveSite }}">Back to the map</button>
+        <h2>{{ siteName }}</h2>
+        <p class="tn-small" style="margin:0 0 12px">{{ siteLead }}</p>
+        <sc-if value="{{ siteStills.any }}" hint-placeholder-val="{{ false }}">
+          <div class="tn-stills">
+            <div class="{{ siteStills.cls }}"><sc-for list="{{ siteStills.list }}" as="f" hint-placeholder-count="1"><button onClick="{{ f.open }}" aria-label="{{ f.label }}"><img src="{{ f.src }}" alt="{{ f.alt }}" width="2240" height="1260" loading="lazy" onError="{{ f.lost }}"></button></sc-for></div>
+            <p><i aria-hidden="true" style="background:{{ siteStills.ink }}"></i>{{ siteStills.cap }}</p>
+          </div>
+        </sc-if>
+        <sc-for list="{{ siteGroups }}" as="g" hint-placeholder-count="4">
+          <div>
+            <h3>{{ g.name }}</h3>
+            <div class="tn-parts"><sc-for list="{{ g.parts }}" as="q" hint-placeholder-count="6"><button onClick="{{ q.pick }}" style="color:{{ q.ink }}">{{ q.name }}</button></sc-for></div>
+          </div>
+        </sc-for>
+        <button class="tn-dab" onClick="{{ toggleMyth }}" aria-pressed="{{ mythPressed }}" style="--c:#26313a; --c1:#5b6670; --c2:#141c22"><i aria-hidden="true"></i><span>Show myths</span></button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showWays }}" hint-placeholder-val="{{ false }}">
+      <div class="tn-ways">
+        <button class="tn-link" onClick="{{ hideWays }}">Back to the key</button>
+        <h2>Ways past the Wall</h2>
+        <p class="tn-small" style="margin:0 0 8px">{{ waysLead }}</p>
+        <sc-for list="{{ ways }}" as="w" hint-placeholder-count="11">
+          <button class="tn-way" onClick="{{ w.pick }}"><i aria-hidden="true" style="background:{{ w.ink }}">{{ w.n }}</i><span><b>{{ w.name }}</b><span class="tn-small">{{ w.say }}</span></span></button>
+        </sc-for>
+        <h3>What the Wall stops</h3>
+        <p class="tn-small" style="margin:0 0 4px">{{ waysMagic }}</p>
+        <button class="tn-link" onClick="{{ pickWall }}">More about the Wall</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showKey }}" hint-placeholder-val="{{ true }}">
+      <div>
+        <div class="tn-sec tn-look" role="group" aria-label="How the land is painted">
+          <button onClick="{{ setTerrain }}" aria-pressed="{{ terrainPressed }}"><i class="ter" aria-hidden="true"></i><span>Terrain</span></button>
+          <button onClick="{{ setPolitical }}" aria-pressed="{{ politicalPressed }}"><i class="pol" aria-hidden="true"></i><span>Political</span></button>
+        </div>
+        <div class="tn-sec">
+          <h2>Go to</h2>
+          <div class="tn-go">
+            <sc-for list="{{ views }}" as="v" hint-placeholder-count="5"><button onClick="{{ v.go }}">{{ v.label }}</button></sc-for>
+          </div>
+        </div>
+        <div class="tn-sec">
+          <h2>Show on the map</h2>
+          <div class="tn-dabs">
+            <sc-for list="{{ toggles }}" as="tg" hint-placeholder-count="4"><button class="tn-dab" onClick="{{ tg.toggle }}" aria-pressed="{{ tg.pressed }}" style="{{ tg.css }}"><i aria-hidden="true"></i><span>{{ tg.label }}</span></button></sc-for>
+          </div>
+        </div>
+        <div class="tn-sec">
+          <h2>Tales and guesses</h2>
+          <p class="tn-small" style="margin:0 0 4px">Drawn in colour, never as fact. Each note says where a tale comes from.</p>
+          <button class="tn-dab" onClick="{{ toggleMyth }}" aria-pressed="{{ mythPressed }}" style="--c:#26313a; --c1:#5b6670; --c2:#141c22"><i aria-hidden="true"></i><span>Show myths</span></button>
+          <div role="group" aria-label="Kinds of tale" style="opacity:{{ loreOpacity }}">
+            <sc-for list="{{ lore }}" as="lt" hint-placeholder-count="4"><button class="tn-dab" onClick="{{ lt.toggle }}" aria-pressed="{{ lt.pressed }}" aria-disabled="{{ lt.disabled }}" style="{{ lt.css }}"><i aria-hidden="true"></i><span>{{ lt.label }}</span></button></sc-for>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showTrips }}" hint-placeholder-val="{{ true }}">
+      <div class="tn-sec">
+        <h2>Journeys</h2>
+        <sc-for list="{{ journeys }}" as="j" hint-placeholder-count="4">
+          <div>
+            <button class="tn-trip" onClick="{{ j.play }}">
+              <svg viewBox="0 0 38 14" aria-hidden="true" fill="none" stroke-linecap="round" stroke-width="3"><path d="{{ j.d1 }}" stroke="{{ j.c1 }}" stroke-dasharray="{{ j.a1 }}"></path><path d="{{ j.d2 }}" stroke="#1d4e60" stroke-dasharray="4 5"></path></svg>
+              <b>{{ j.name }}</b>
+            </button>
+            <sc-if value="{{ j.hasNote }}" hint-placeholder-val="{{ false }}"><p class="tn-small" style="margin:0 0 6px 50px">{{ j.note }}</p></sc-if>
+            <sc-if value="{{ j.active }}" hint-placeholder-val="{{ false }}">
+              <ol class="tn-steps">
+                <sc-for list="{{ j.steps }}" as="s" hint-placeholder-count="3"><li class="{{ s.cls }}"><i aria-hidden="true"></i><span>{{ s.name }}</span></li></sc-for>
+                <li><button class="tn-link" onClick="{{ clearJourney }}">Clear this journey</button></li>
+              </ol>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showKey }}" hint-placeholder-val="{{ true }}">
+      <p class="tn-small" style="margin:6px 0 0">An unofficial fan map. Not connected with George R.R. Martin, the publishers of the books or HBO.</p>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{ showNow }}" hint-placeholder-val="{{ false }}">
+    <div class="tn-now" role="status"><span>{{ nowText }}</span><button class="tn-link" onClick="{{ clearNow }}">Clear</button></div>
+  </sc-if>
+  <div class="tn-tabs">
+    <button onClick="{{ tabKey }}" aria-expanded="{{ keyOpen }}"><span>Map key</span></button>
+    <button onClick="{{ tabTrips }}" aria-expanded="{{ tripsOpen }}"><span>Journeys</span></button>
+    <button onClick="{{ thirdTab }}"><span>{{ thirdName }}</span></button>
+  </div>
+
+  <sc-if value="{{ showBig }}" hint-placeholder-val="{{ false }}">
+    <div class="tn-big" role="dialog" aria-modal="true" aria-label="{{ big.name }}" onClick="{{ bigOut }}" onKeyDown="{{ bigKey }}">
+      <img src="{{ big.src }}" alt="{{ big.alt }}" loading="lazy">
+      <p>{{ big.name }}<br><span class="tn-small"><i aria-hidden="true" style="background:{{ stills.ink }}"></i>{{ big.cap }}</span></p>
+      <button ref="{{ bigRef }}" class="tn-link" onClick="{{ shutBig }}">Close</button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;palette&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Parchment&quot;,&quot;Night's Watch&quot;],&quot;default&quot;:&quot;Parchment&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;intro&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;animate&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;}}">
+class Component extends DCLogic {
+  state = { ready: false, failed: false, places: [], journeys: [], selected: null, query: '', mode: 'terrain', roads: true, labels: true, weather: true, myth: true, hide: { show: true }, pole: true, journey: null, jstep: -1, ways: false, panel: null, small: false, site: null, at: 0, all: false, from: '', many: false, finder: 'loading', big: null, lost: {} };
+  // pictures shown in the notes: { file, name, on: [ids], alt }, from a folder called stills. None here.
+  stills = [];
+  rootRef = React.createRef(); hostRef = React.createRef(); poleRef = React.createRef(); poleBoxRef = React.createRef(); btnRef = React.createRef(); titleRef = React.createRef(); bodyRef = React.createRef(); emblemRef = React.createRef(); findRef = React.createRef(); nameRef = React.createRef(); bigRef = React.createRef();
+  // Parchment is the watercolour; Night's Watch is the dark painted relief
+  night() { return this.props.palette === "Night's Watch"; }
+  narrow() { return (window.innerWidth || 1000) <= 760; }
+  componentDidMount() {
+    this.onSize = () => { const small = this.narrow(); if (small !== this.state.small) this.setState({ small }); };
+    this.onSize(); window.addEventListener('resize', this.onSize);
+    // "/" goes to the search from anywhere on the page; on a phone the list stays clear of the keyboard
+    this.onSlash = e => { const t = e.target, el = this.findRef.current; if (this.state.big || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || !el || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') || t.isContentEditable))) return; e.preventDefault(); el.focus(); el.select && el.select(); };
+    window.addEventListener('keydown', this.onSlash);
+    const vv = window.visualViewport; this.onSeen = () => this.rootRef.current && this.rootRef.current.style.setProperty('--seen', Math.round(vv.height) + 'px'); if (vv) { vv.addEventListener('resize', this.onSeen); this.onSeen(); }
+    import(new URL('./true-north-search.js', document.baseURI).href).then(f => { this.find = f; this.setState({ finder: 'ready' }); }).catch(() => this.setState({ finder: 'failed' }));
+    import(new URL('./true-north.js', document.baseURI).href).then(m => {
+      this.mod = m; this.setState({ places: m.PLACES.concat(m.PARTS), journeys: m.JOURNEYS }); this.create(); this.dress();
+    }).catch(() => this.setState({ failed: true }));
+  }
+  // paper grain, the painted title and the brush edge of the phone sheet
+  dress() {
+    const m = this.mod, r = this.rootRef.current, t = this.titleRef.current; if (!m || !r) return;
+    r.style.backgroundImage = 'url(' + m.paperTile(420, this.night()) + ')';
+    if (!this.edge) this.edge = m.paperEdge(1400, 22, 5); r.style.setProperty('--edge', 'url(' + this.edge + ')');
+    const go = () => t && t.clientWidth && m.washWord(t, 'Westeros', t.clientWidth, t.clientHeight, Math.min(2, window.devicePixelRatio || 1), this.night());
+    go(); if (document.fonts && document.fonts.load) document.fonts.load('40px "IM Fell English SC"').then(go, () => {});
+  }
+  boxes() {
+    const h = this.hostRef.current; if (!h) return []; const o = h.getBoundingClientRect();
+    return [this.poleBoxRef, this.btnRef].map(r => r.current).filter(e => e && e.offsetWidth).map(e => { const b = e.getBoundingClientRect(); return [b.left - o.left - 6, b.top - o.top - 6, b.right - o.left + 6, b.bottom - o.top + 6]; });
+  }
+  create() {
+    const m = this.mod, el = this.hostRef.current; if (!m || !el) return;
+    if (this.map) this.map.destroy();
+    const s = this.state;
+    this.map = m.createAtlas(el, {
+      style: this.night() ? 'relief' : 'watercolor', mode: s.mode,
+      margin: w => w <= 760 ? [58, 0, 56, 0] : [0, 0, 0, 318],
+      home: this.narrow() ? [60, -330, 820, 720] : [-260, -620, 1330, 700],
+      animate: this.props.animate ?? true, intro: this.props.intro ?? true, blocked: () => this.boxes(),
+      onReady: () => { this.setState({ ready: true }); if (this.reopen) { const id = this.reopen; this.reopen = null; this.map.enterSite(id); } },
+      // a castle opened or closed: a note about a place that is no longer in view closes with it
+      onSite: site => { const c = this.state, p = c.places.find(q => q.id === c.selected), keep = !!p && (site ? p.site === site : !p.site); if (p && !keep && this.map) this.map.highlight(null); this.setState({ site, selected: keep ? c.selected : null, from: keep ? c.from : '', many: keep && c.many, panel: c.panel === 'trips' ? c.panel : null }); },
+      onSelect: p => this.setState({ selected: p ? p.id : null, panel: null, query: '', from: '', many: false }),
+      onJourney: (id, step) => this.setState({ jstep: step }),
+      pickFly: () => this.narrow() ? [0, 150] : null,
+    });
+    this.map.setLayers({ roads: s.roads, labels: s.labels, weather: s.weather, myth: s.myth, hide: s.hide });
+    if (s.ways) this.map.showWays(true);
+    if (s.selected) this.map.highlight(s.selected);
+    if (this.poleRef.current) this.map.polarInset(this.poleRef.current, this.narrow() ? 76 : 168);
+  }
+  componentDidUpdate(prev, was) {
+    const s = this.state;
+    if (s.query && was && (was.at !== s.at || was.query !== s.query)) { const b = this.bodyRef.current, el = b && b.querySelector('#tn-hit-' + s.at); if (was.query !== s.query) { if (b) b.scrollTop = 0; } else if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
+    if (was && was.big !== s.big) { const t = s.big ? this.bigRef.current : this.opener; if (t && t.focus) t.focus({ preventScroll: true }); if (!s.big) this.opener = null; }
+    if (this.toName && this.nameRef.current) { this.toName = false; this.nameRef.current.focus({ preventScroll: true }); }
+    if (this.mod && this.state.selected && this.emblemRef.current && (this.emblemFor !== this.state.selected || this.emblemEl !== this.emblemRef.current)) {
+      this.emblemFor = this.state.selected; this.emblemEl = this.emblemRef.current; this.mod.paintEmblem(this.emblemEl, this.emblemFor, 84, Math.min(2, window.devicePixelRatio || 1), this.night());
+      if (this.bodyRef.current) this.bodyRef.current.scrollTop = 0;
+    }
+    if (!this.map) return;
+    if (this.wasSmall !== this.state.small) { this.wasSmall = this.state.small; this.dress(); if (this.poleRef.current) this.map.polarInset(this.poleRef.current, this.state.small ? 76 : 168); }
+    if (prev.palette !== this.props.palette) { this.emblemFor = null; const back = this.state.site; this.setState({ ready: false, journey: null, jstep: -1, site: null }); this.reopen = back; this.create(); this.dress(); }
+    if (prev.animate !== this.props.animate) this.map.setAnimate(this.props.animate ?? true);
+  }
+  componentWillUnmount() { window.removeEventListener('resize', this.onSize); window.removeEventListener('keydown', this.onSlash); if (window.visualViewport) window.visualViewport.removeEventListener('resize', this.onSeen); this.map && this.map.destroy(); }
+  layers(o) { this.setState(o); this.map && this.map.setLayers(o); }
+  setMode(mode) { this.setState({ mode }); this.map && this.map.setMode(mode); }
+  pick(id) {
+    this.setState({ query: '', selected: id, panel: null, from: '', many: false });
+    if (this.map) { this.map.highlight(id); this.map.flyTo(id, 0, this.narrow() ? 150 : 0); }
+  }
+  // every way past the Wall at once, numbered on the map and listed in the margin
+  ways(on) {
+    this.setState({ ways: on, selected: null, query: '', from: '', many: false, panel: null, ...(on ? { journey: null, jstep: -1 } : {}) }); if (!this.map) return;
+    this.map.highlight(null); if (on) this.map.clearJourney(); this.map.showWays(on, this.narrow() ? [322, 250, 743, 480] : [192, 240, 748, 500]);
+  }
+  // the stills that belong to a place, ready for its note
+  stillsFor(id, ink) {
+    const L = this.stills.filter(f => id && f.on.includes(id) && !this.state.lost[f.file]).map(f => ({ src: new URL('./stills/' + f.file, document.baseURI).href, alt: f.alt, label: 'See the picture large: ' + f.name, open: e => { this.opener = e && e.currentTarget; this.setState({ big: f.file }); }, lost: () => this.setState({ lost: { ...this.state.lost, [f.file]: true } }) }));
+    return { any: L.length > 0, list: L, cls: L.length === 1 ? 'one' : '', ink, cap: "The TV show's version. " + (L.length === 1 ? 'Still' : 'Stills') + ' from Game of Thrones, season 4, episode 10 (HBO).' };
+  }
+  // everything the map knows by name, listed once
+  names() { return this.find && this.mod ? this.list || (this.list = this.find.buildIndex(this.mod)) : []; }
+  // typing only ever touches this list, never the map
+  search(q) { const s = this.state, key = q + '|' + s.myth + '|' + JSON.stringify(s.hide) + this.names().length; if (this.memo && this.memo.key === key) return this.memo.r; const r = this.find ? this.find.find(this.names(), q, s) : { list: [], loose: false }; this.memo = { key, r }; return r; }
+  travel(e) { const h = this.hostRef.current, small = this.narrow(), w = h ? h.clientWidth : 1000, t = h ? h.clientHeight : 700; if (!this.map) return; const b = this.find.boxFor(e, small ? w : w - 318, small ? t - 114 : t, small && e.type !== 'view' ? 150 : 0, small ? [0, 0] : [this.state.pole ? 225 : 90, this.state.pole ? 250 : 190]); b ? this.map.goTo(b) : this.map.fit(); }
+  // a result was chosen: go there, mark it, and open its note
+  take(e, play, many) {
+    const from = this.state.query, el = this.findRef.current; if (el) el.blur();
+    if (e.type === 'ways') { this.ways(true); return; }
+    if (e.type === 'trip') { play(e.trip); this.setState({ query: '', from: '', many: false }); return; }
+    if (e.type === 'place' || this.state.places.some(p => p.id === e.id)) this.pick(e.id); else { this.setState({ query: '', selected: e.type === 'view' ? null : e.id, panel: null }); if (this.map) this.map.highlight(e.type === 'view' ? null : e.id); this.travel(e); }
+    this.toName = e.type !== 'view'; this.setState({ from: e.type === 'view' ? '' : from, many }); // the list is one step back
+  }
+  renderVals() {
+    const s = this.state, m = this.mod, K = m ? m.KINGDOMS : [], INK = m ? m.LORE_INK : {}, small = s.small;
+    const q = s.query.trim().toLowerCase(), css = (c, a, b) => ({ '--c': c, '--c1': a, '--c2': b });
+    const kindName = { castle: 'Castle', city: 'City', town: 'Village', ruin: 'Ruin', watch: "Castle of the Night's Watch", inn: 'Inn', lore: 'Landmark' };
+    const TAGS = { canon: 'In the books', legend: 'A legend told in the books', theory: 'Reader theory', fan: 'From a fan map', show: 'Only in the TV show', game: 'From the Telltale game, not the books' };
+    const found = q ? this.search(s.query) : { list: [], loose: false }, shown = s.all ? found.list : found.list.slice(0, 8), at = Math.min(s.at, Math.max(0, shown.length - 1)), NIGHT = { legend: '#8fc4da', theory: '#e39a86', fan: '#dcb877', show: '#bfa3dc', game: '#dcb877' }, G = this.find ? this.find.GLYPH : {};
+    const results = shown.map((r, i) => ({ hid: 'tn-hit-' + i, cls: i === at ? 'at' : '', on: i === at ? 'true' : 'false', a: r.cut[0], b: r.cut[1], c: r.cut[2], meta: r.e.meta + (r.off ? '. Hidden now' : ''), hasWhy: !!r.why, why: r.why || '', d: G[r.e.glyph] || G.land, ink: r.e.tag === 'canon' ? 'currentColor' : (this.night() ? NIGHT : INK)[r.e.tag] || 'currentColor', pick: () => this.take(r.e, play, found.list.length > 1) }));
+    const en = s.selected && !s.places.some(p => p.id === s.selected) ? this.names().find(e => e.id === s.selected) : null; // a lettered name or a detail, rather than a place
+    const sp = s.places.find(p => p.id === s.selected), lb = !sp && s.selected && m ? m.LABELS.find(l => l.lore && 'name:' + l.t === s.selected) : null, lo = lb && lb.lore; // a region, sea, river or island with a note of its own
+    const tag = sp ? sp.tag || (sp.k <= 2 ? 'canon' : '') : lo ? 'canon' : '', srcs = (sp || lo) && (sp || lo).src ? (sp || lo).src.map(r => ({ t: r.t, u: r.u || '', link: !!r.u, plain: !r.u })) : [];
+    const low = t => t.replace(/^The /, 'the ');
+    const sel = sp ? {
+      name: sp.name, where: (sp.what || kindName[sp.kind] || 'Place') + ', ' + low(sp.region || K[sp.k] || ''), canEnter: !!sp.close, enterText: sp.enter || 'Go inside', travel: sp.site ? 'Look closer' : 'Travel there', hasSpot: !!sp.spot, spot: sp.spot || '',
+      hasHouse: !!sp.house, house: sp.house ? (sp.house.startsWith('The ') ? sp.house : 'House ' + sp.house) : '', hasWords: !!sp.words, words: sp.words || '', blurb: sp.blurb,
+      hasTag: !!TAGS[tag], tagLabel: TAGS[tag] || '', tagFg: INK[tag] || '#26313a', hasNote: !!sp.note, note: sp.note || '',
+      hasSrc: srcs.length > 0, srcs, approx: !!sp.approx && !sp.im, imagined: !!sp.im && !sp.spot, hasFoot: !!sp.spot || srcs.length > 0 || !!sp.approx || !!sp.im, hasEmblem: true,
+    } : { canEnter: false, enterText: '', travel: 'Travel there', hasSpot: false, spot: '', name: en ? en.name : lb ? lb.t : '', where: en ? en.meta : '', hasHouse: false, house: '', hasWords: false, words: '', blurb: lo ? lo.blurb : en && en.text || '', hasEmblem: false, hasTag: !!lo, tagLabel: lo ? TAGS.canon : '', tagFg: INK.canon || '#26313a', hasNote: !!lo, note: lo ? lo.note : '', hasSrc: srcs.length > 0, srcs, approx: false, imagined: false, hasFoot: srcs.length > 0 };
+    if (lo && lo.spot) { sel.hasSpot = true; sel.spot = lo.spot; }
+    sel.notes = (sel.note || '').split('\n').filter(Boolean).map(t => ({ t })); // a longer note comes in short paragraphs
+    const way = m && m.WAYS.some(w => w.p.id === s.selected); sel.isWay = !s.ways && (!!way || s.selected === 'name:The Wall');
+    // a tale whose layer is off is still shown while its note is open; the note says so
+    const kin = sp || (en && en.myth ? en : null), kt = kin ? kin.tag : '', hushed = !!kin && !!kt && kt !== 'canon' && (kin.myth || kin.kind === 'lore') && !(s.ways && way) && (!s.myth || !!s.hide[kt]);
+    Object.assign(sel, { hasOff: hushed, offText: !s.myth ? 'Myths are switched off in the key, so only this one is drawn.' : 'Tales of this kind are switched off in the key, so only this one is drawn.', keepText: 'Show them all' });
+    const tog = (key, label, c, a, b) => ({ label, css: css(c, a, b), pressed: s[key] ? 'true' : 'false', toggle: () => this.layers({ [key]: !s[key] }) });
+    const W = { cat: ['M2 8C6 4 11 10 17 6', 'M22 7C27 4 31 10 36 6'], 'last-hero': ['M2 8C10 3 20 11 36 6', ''] };
+    const active = s.journeys.find(j => j.id === s.journey), stopName = (j, i) => { if (j.stopNames) return j.stopNames[i]; const p = s.places.find(x => x.id === j.stops[i]); return p ? p.name : ''; };
+    const clear = () => { this.setState({ journey: null, jstep: -1 }); this.map && this.map.clearJourney(); };
+    // back to the key: no words in the box, no note, no ring
+    const wipe = () => { this.setState({ query: '', at: 0, all: false, from: '', many: false, selected: null }); if (this.map && s.selected) this.map.highlight(null); };
+    const play = id => { this.setState({ journey: id, jstep: -1, ways: false, selected: null, panel: null }); if (this.map) { this.map.highlight(null); this.map.showWays(false); this.map.playJourney(id); } };
+    const journeys = s.journeys.map(j => ({
+      name: j.name, active: s.journey === j.id, hasNote: !!j.note, note: j.note || '',
+      d1: (W[j.id] || ['M2 8C10 3 20 11 36 6'])[0], d2: (W[j.id] || ['', ''])[1] || 'M0 0', c1: j.legend ? '#1f6480' : '#a23327', a1: j.legend ? '0.5 6' : 'none',
+      play: () => play(j.id),
+      steps: j.stops.map((id, i) => ({ name: stopName(j, i), cls: s.journey === j.id && i <= s.jstep ? (i === s.jstep ? 'done here' : 'done') : '' })),
+    }));
+    const go = b => () => { this.setState({ panel: null, selected: null }); if (this.map) { this.map.highlight(null); b ? this.map.goTo(b) : this.map.fit(); } };
+    const site = s.site && m ? m.SITES.find(x => x.id === s.site) : null, siteGroups = site ? [...new Set(site.places.map(p => p.group))].map(name => ({ name, parts: site.places.filter(p => p.group === name && !((!s.myth || s.hide[p.tag]) && p.tag !== 'canon' && !p.always)).map(p => ({ name: p.name, ink: p.tag === 'canon' ? 'inherit' : this.night() ? 'var(--ink)' : INK[p.tag] || 'inherit', pick: () => this.pick(p.id) })) })).filter(g => g.parts.length) : [];
+    const bf = this.stills.find(f => f.file === s.big), shutBig = () => this.setState({ big: null });
+    const hits = !!q, note = !hits && (!!sp || !!en || !!lb), open = hits || (small ? !!s.panel || note : true);
+    const wall = go(small ? [388, 210, 690, 560] : [345, 235, 735, 495]);
+    return {
+      rootRef: this.rootRef, hostRef: this.hostRef, poleRef: this.poleRef, poleBoxRef: this.poleBoxRef, btnRef: this.btnRef, titleRef: this.titleRef, bodyRef: this.bodyRef, emblemRef: this.emblemRef,
+      themeCls: this.night() ? 'night' : '',
+      query: s.query || (s.from ? sel.name : ''), onQuery: e => { const v = e.target.value; if (!v) wipe(); else this.setState({ query: v, at: 0, all: false, from: '' }); }, findRef: this.findRef, nameRef: this.nameRef, topCls: hits ? 'seek' : '',
+      askText: small ? 'Find a place' : 'Find a place or tale', slashDisplay: small || s.query || s.from ? 'none' : 'inline', wipeDisplay: s.query || s.from ? 'block' : 'none', wipe: () => { wipe(); this.findRef.current && this.findRef.current.focus(); },
+      listOpen: hits && results.length ? 'true' : 'false', atId: hits && results.length ? 'tn-hit-' + at : undefined,
+      saidCls: hits && (found.loose || !results.length) ? 'tn-small tn-said' : 'vh',
+      saidText: !hits ? '' : s.finder === 'failed' ? 'The search did not load. Reload the page to try again.' : s.finder !== 'ready' || !m ? 'One moment, the names are still being read.' : !results.length ? 'Nothing on the map answers to “' + s.query.trim() + '”.' : found.loose ? 'Nothing is called “' + s.query.trim() + '”. The closest:' : found.list.length + (found.list.length === 1 ? ' name' : ' names') + ' found',
+      hasMore: shown.length < found.list.length, moreText: 'Show the other ' + (found.list.length - shown.length), showMore: () => this.setState({ all: true }),
+      tries: ['Stark', 'Haunted Forest', 'ruins', 'ice dragons'].map(label => ({ label, go: () => { this.setState({ query: label, at: 0, all: false }); this.findRef.current && this.findRef.current.focus(); } })),
+      keepOn: () => this.layers({ myth: true, hide: { ...s.hide, [kt]: false } }), backText: s.many ? 'Back to the list' : s.ways ? 'Back to the ways' : 'Back to the key',
+      onKey: e => { const n = results.length, k = e.key; if (e.nativeEvent && e.nativeEvent.isComposing) return;
+        if (k === 'Enter') { if (results[at]) { e.preventDefault(); results[at].pick(); } }
+        else if ((k === 'ArrowDown' || k === 'ArrowUp') && n) { e.preventDefault(); this.setState({ at: (at + (k === 'ArrowDown' ? 1 : n - 1)) % n }); }
+        else if (k === 'Escape') { e.preventDefault(); if (s.query || s.from) wipe(); else e.target.blur(); } },
+      results, showHits: hits, noResults: hits && !results.length && s.finder === 'ready' && !!m, showNote: note && !(small && s.panel), showKey: !hits && !s.site && (small ? s.panel === 'key' : !note && !s.ways), showWays: !hits && s.ways && !s.site && (small ? s.panel === 'ways' : !note), showSite: !hits && !!s.site && (small ? s.panel === 'key' : !note), showTrips: !hits && (small ? s.panel === 'trips' : !note && !s.site && !s.ways),
+      siteName: site ? site.name : '', siteLead: site ? site.lead : '', siteGroups, leaveSite: () => { this.setState({ selected: null, panel: null }); if (this.map) { this.map.highlight(null); this.map.leaveSite(); } },
+      enterSel: () => { this.setState({ selected: null, panel: null }); if (this.map) { this.map.highlight(null); this.map.enterSite(sp.close); } }, thirdTab: s.site ? () => this.map && this.map.leaveSite() : s.ways ? () => this.setState({ panel: s.panel === 'ways' ? null : 'ways', query: '', selected: null }) : wall, thirdName: s.site ? 'Back to the map' : s.ways ? 'The ways' : 'The Wall',
+      bodyCls: (open ? 'open ' : '') + (hits ? 'hits' : ''), backDisplay: small && !s.many && !s.ways ? 'none' : 'block',
+      shut: () => { this.setState({ panel: null, query: '', selected: null, from: '', many: false }); this.map && this.map.highlight(null); },
+      tabKey: () => this.setState({ panel: s.panel === 'key' ? null : 'key', query: '' }), tabTrips: () => this.setState({ panel: s.panel === 'trips' ? null : 'trips', query: '' }),
+      keyOpen: s.panel === 'key' ? 'true' : 'false', tripsOpen: s.panel === 'trips' ? 'true' : 'false', goWall: wall,
+      setTerrain: () => this.setMode('terrain'), setPolitical: () => this.setMode('political'), terrainPressed: s.mode === 'terrain' ? 'true' : 'false', politicalPressed: s.mode === 'political' ? 'true' : 'false',
+      views: [['The far north', [-240, -920, 1330, 60]], ['Beyond the Wall', [-30, -30, 900, 400]], ['The Wall', 'wall'], ['The North', [-20, 340, 940, 900]], ['Ways past the Wall', 'ways'], ['Inside Winterfell', 'winterfell'], ["Inside the raven's cave", 'three-eyed-crow'], ['All Westeros', null]].map(([label, b]) => ({ label, go: b === 'wall' ? wall : b === 'ways' ? () => this.ways(true) : typeof b === 'string' ? () => { this.setState({ panel: null, selected: null }); if (this.map) { this.map.highlight(null); this.map.enterSite(b); } } : go(b) })),
+      toggles: [tog('roads', 'Roads', '#9a4a30', '#c98a6c', '#7d2a20'), tog('labels', 'Names', '#33414b', '#6d7a84', '#1c262d'), tog('weather', 'Mist', '#a9bcc8', '#dfe8ec', '#8aa3b2'), tog('pole', 'Pole plate', '#3a8c94', '#8cc4bd', '#17677a')],
+      poleDisplay: s.pole && !s.site && !(small && (open || active || s.ways)) ? 'block' : 'none', btnCls: (s.pole && !s.site ? '' : 'low ') + (open && small || (small && (active || s.ways)) ? 'up' : ''), goPole: () => this.pick('north-pole'),
+      toggleMyth: () => this.layers({ myth: !s.myth }), mythPressed: s.myth ? 'true' : 'false', loreOpacity: s.myth ? 1 : 0.55,
+      lore: [['legend', 'Legends told in the books', '#1f6480', '#6aa3b8', '#124a62'], ['theory', 'Reader theories', '#a23327', '#d08a7d', '#7d2018'], ['fan', 'From a fan map', '#b07a26', '#dcb877', '#8a5a17'], ['show', 'Only in the TV show', '#6a4690', '#a78cc4', '#4d2f70']].map(([k, label, c, a, b]) => {
+        const on = !s.hide[k];
+        return { label, css: css(c, a, b), pressed: on ? 'true' : 'false', disabled: s.myth ? 'false' : 'true', toggle: () => { if (s.myth) this.layers({ hide: { ...s.hide, [k]: on } }); } };
+      }),
+      journeys, clearJourney: clear, clearNow: s.ways ? () => this.ways(false) : clear, showNow: small && (!!active || s.ways) && !open, nowText: s.ways ? 'Ways past the Wall' : active ? (s.jstep >= 0 ? stopName(active, s.jstep) : active.name) : '',
+      stills: this.stillsFor(s.selected, this.night() ? NIGHT.show : INK.show || '#6a4690'), siteStills: this.stillsFor(s.site, this.night() ? NIGHT.show : INK.show || '#6a4690'),
+      showBig: !!bf, bigRef: this.bigRef, shutBig, bigOut: e => { if (e && e.target === e.currentTarget) shutBig(); }, bigKey: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shutBig(); } else if (e.key === 'Tab') e.preventDefault(); },
+      big: bf ? { name: bf.name, alt: bf.alt, src: new URL('./stills/' + bf.file, document.baseURI).href, cap: "The TV show's version. Still from Game of Thrones, season 4, episode 10 (HBO)." } : { name: '', alt: '', src: '', cap: '' },
+      waysLead: m ? m.WAYS_LEAD : '', waysMagic: m ? m.WAYS_MAGIC : '', showAllWays: () => this.ways(true), hideWays: () => this.ways(false), pickWall: () => this.pick('name:The Wall'),
+      ways: m ? m.WAYS.map(w => ({ n: w.n, name: w.name, say: w.say + (w.tag === 'legend' ? '. A tale' : w.tag === 'show' ? '. Only in the TV show' : ''), ink: INK[w.tag] || INK.canon, pick: () => this.pick(w.p.id) })) : [],
+      sel, closeSel: () => { this.setState({ selected: null, panel: small && s.ways && !s.many ? 'ways' : null, query: s.many ? s.from : '', at: 0, from: '', many: false }); this.map && this.map.highlight(null); }, zoomSel: () => sp ? this.map && this.map.flyTo(sp.id, 0, small ? 150 : 0) : en ? this.travel(en) : lb && this.map && this.map.flyTo(s.selected, 0, small ? 150 : 0),
+      zoomIn: () => this.map && this.map.zoom(1.6), zoomOut: () => this.map && this.map.zoom(1 / 1.6), fitAll: () => this.map && this.map.fit(),
+      waitOpacity: s.ready ? 0 : 1, waitText: s.failed ? 'The map did not load. Reload the page to try again.' : 'The washes are still drying…',
+    };
+  }
+}
+</script>
+</body>
+</html>
