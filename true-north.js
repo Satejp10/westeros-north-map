@@ -541,6 +541,41 @@ export const STYLES = {
     let: { realm:'#0a141b', region:'#0a141b', wood:'#0f2417', range:'#17171f', shore:'#0f1c24', river:'#083248', tale:'#083f5a', folk:'#17171a', wall:'#0a141b', ice:'#0c2c3e' },
   },
 };
+// ---------- winter: how cold it is, and so where the snow lies ----------
+// One field of temperatures drives everything: the snow on the ground, the trees, the ice and the figures that are written out. So the picture and the numbers cannot disagree.
+// Every figure is an estimate (see research/Winter-research). Rows: map latitude; columns: the five stops of the dial, long summer to cruel winter. Degrees Celsius, a typical day.
+const TEMP_Y = [-900, -500, 100, 373, 568, 860, 1270, 1485, 1754, 1985];
+const TEMP_T = [
+  [-15, -21, -30, -40, -50],
+  [-12, -18, -26, -35, -45],
+  [ -3,  -8, -17, -26, -38],
+  [  4,  -4, -11, -17, -28],
+  [ 11,   1,  -5,  -9, -18],
+  [ 16,   8,   0,  -5, -13],
+  [ 21,  14,   6,  -2,  -9],
+  [ 24,  17,  10,   0,  -7],
+  [ 25,  19,  14,   7,  -2],
+  [ 29,  26,  22,  17,   8],
+];
+export const SEASON_NOW = 1; // the stop the map was painted at before it had a dial: the first snows of autumn
+export function tempAt(x, y, w) { // smooth between rows, straight between stops. The east runs a little colder than the west, as in the Bristol climate model
+  let i = 0; while (i < TEMP_Y.length - 2 && y > TEMP_Y[i + 1]) i++; const u = clamp((y - TEMP_Y[i]) / (TEMP_Y[i + 1] - TEMP_Y[i]), 0, 1), c = Math.min(3, Math.max(0, Math.floor(w))), f = clamp(w - c, 0, 1), at = r => mix(TEMP_T[r][c], TEMP_T[r][c + 1], f);
+  return mix(at(i), at(i + 1), u) - clamp((x - 520) / 400, -1, 1) * 1.2;
+}
+// how much snow lies: none above about 2 degrees, patches near freezing, all white by about 5 below
+const lies = t => sstep(2.2, -4.6, t);
+const snowAt = (x, y, w) => lies(tempAt(x, y, w));
+// for the ground itself: near freezing the snow lies in white patches with bare earth between, not as a grey veil
+const patchy = t => sstep(1.3, -2.1, t);
+// the close-ups wear the season too. f: how much snow against the first painting (1); g: 0 as painted, 1 high summer or deep winter
+const siteSeason = w => ({ w, f: w <= 1 ? sstep(.15, 1, w) : 1 + .34 * sstep(1, 3, w), sum: 1 - sstep(.1, 1, w), win: sstep(1, 3, w), ice: sstep(1.6, 3.2, w) });
+const SUMMER = { day: { snow: ['#8f8a90', '#b7aea3', '#d6cdbd'], ground: '#cbcf9b', cool: '#b3bf84', grass: '#93ab58', field: '#d9c987', mud: '#b2946c' }, night: { snow: ['#434b57', '#69727d', '#8f98a2'], ground: '#55655a', cool: '#44564e', grass: '#3f5644', field: '#6b6b52', mud: '#5b5148' } };
+const WINTER = { day: { ground: '#f8f8f8', cool: '#cfdaec', grass: '#e2e8ea', field: '#eceff0', mud: '#d5cfca', leafL: '#8f9a86', leafD: '#55655c', moat: '#b9d6dc', deep: '#7fb0c0', bank: '#cfd6d2', ice: '#e8f3f5', firL: '#5c8574', firD: '#1d3c3a' }, night: { ground: '#8c9db0', cool: '#61758f', grass: '#6b7a80', field: '#75848c', mud: '#6a686c', moat: '#4d7183', deep: '#2f4f62', bank: '#5d6c76', ice: '#7a97a8' } };
+const hx = (a, b, t) => '#' + hex(a).map((v, i) => Math.round(mix(v, hex(b)[i], t) * 255).toString(16).padStart(2, '0')).join('');
+function seasonColours(Q, night, e) {
+  if (e.w === 1) return Q; const n = night ? 'night' : 'day', out = { ...Q, spring: Q.moat }, lay = (P, t) => { if (t > 0) for (const k in P) out[k] = Array.isArray(P[k]) ? P[k].map((c, i) => hx(out[k][i], c, t)) : hx(out[k], P[k], ['moat', 'deep', 'ice'].includes(k) ? e.ice : t); };
+  lay(SUMMER[n], e.sum); lay(WINTER[n], e.win); return out;
+}
 const KCOL = KINGDOM_COLORS, KRGB = KCOL.map(hex);
 const NS = 256, NM = 255;
 function noiseTile(seed) {
@@ -627,8 +662,9 @@ async function buildHeight(F, S, N1, N2) {
   return { d: out, w: W, h: H };
 }
 // Rock and moor change colour with latitude: bare grey under the snow, heather and turf in the North, ochre in the south.
-const ROCKN = hex('#d3d4da'), ROCKM = hex('#bcbd93'), MOORN = hex('#dfe2d2'), DRIFT = hex('#b3c8e0'), DUSK = hex('#d3d6e8'), ICEEDGE = hex('#9cc4d2'), COLDSEA = hex('#173c55'), MARSH = hex('#8fae5a');
-async function paintRegion(S, st, polOn, x0, y0, wW, hW, k, cancelled) {
+const STRAW = hex('#c3b482'), BARE = hex('#a99a78'), ROCKN = hex('#d3d4da'), ROCKM = hex('#bcbd93'), MOORN = hex('#dfe2d2'), DRIFT = hex('#b3c8e0'), DUSK = hex('#d3d6e8'), ICEEDGE = hex('#9cc4d2'), COLDSEA = hex('#173c55'), MARSH = hex('#8fae5a');
+async function paintRegion(S, st, polOn, x0, y0, wW, hW, k, cancelled, W4 = SEASON_NOW) {
+  const turned = W4 !== SEASON_NOW, melt = W4 < SEASON_NOW, seaS = turned ? (W4 - SEASON_NOW) * (melt ? 160 : 330) : 0; // at its own stop the painting is the same as it always was
   const W = Math.max(1, Math.round(wW * k)), H = Math.max(1, Math.round(hW * k));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d'), img = c.createImageData(W, H), out = img.data;
@@ -641,7 +677,7 @@ async function paintRegion(S, st, polOn, x0, y0, wW, hW, k, cancelled) {
   const a = new Float32Array(4), b = new Float32Array(4), q0 = new Float32Array(4), q1 = new Float32Array(4), q2 = new Float32Array(4);
   let t0 = performance.now();
   for (let j = 0; j < H; j++) {
-    const y = y0 + (j + .5) / k, coldS = 1 - sstep(-150, 620, y), iceB = y < POLE_Y0 + 60;
+    const y = y0 + (j + .5) / k, coldS = 1 - sstep(-150 + seaS, 620 + seaS, y), iceB = y < POLE_Y0 + 60;
     for (let i = 0; i < W; i++) {
       const x = x0 + (i + .5) / k;
       let d = sdfAt(SS, x, y); const outside = Math.max(x - OX - GW, y - OY - GH, OX - x, OY - y);
@@ -664,6 +700,7 @@ async function paintRegion(S, st, polOn, x0, y0, wW, hW, k, cancelled) {
           sr *= m; sg *= m; sb *= m;
           t = Math.exp(-dd / 3.2) * .62; sr += (CO[0] - sr) * t; sg += (CO[1] - sg) * t; sb += (CO[2] - sb) * t;
         } else { let m = .9 + .2 * n2; if (polOn) m *= .88; sr *= m; sg *= m; sb *= m; t = Math.exp(-dd / 5) * .35; sr += (CO[0] - sr) * t; sg += (CO[1] - sg) * t; sb += (CO[2] - sb) * t; }
+        if (turned && dReal < 60) { const ti = tempAt(x, y, W4), R = sstep(-7, -30, ti) * 34; if (R > 0) { const q = 1 - sstep(R * .55, R, dd + (n1 - .5) * 16 + (n2 - .5) * 5), lead = 1 - sstep(.02, .07, Math.abs(nsm(N2, x * .11 + 71, y * .11 + 29) - .5)); const pt = q * (.86 - .5 * lead) * (polOn ? .7 : 1); sr += (IC[0] * .97 - sr) * pt; sg += (IC[1] - sg) * pt; sb += (IC[2] - sb) * pt; } }
         if (pd < 30) { const ht = Math.exp(-Math.max(pd, 0) / 5) * .55 * sstep(POLE_Y0, POLE_Y0 - 60, y); sr += (CO[0] - sr) * ht; sg += (CO[1] - sg) * ht; sb += (CO[2] - sb) * ht; }
         if (iceB) { const pt = sstep(POLE_Y0 + 60, POLE_Y1, y) * .34; sr += (IC[0] * .8 - sr) * pt; sg += (IC[1] * .85 - sg) * pt; sb += (IC[2] * .9 - sb) * pt; }
       }
@@ -674,7 +711,7 @@ async function paintRegion(S, st, polOn, x0, y0, wW, hW, k, cancelled) {
         if (sum < .05) { s0 = s1 = s3 = s4 = s5 = s6 = 0; s2 = 1; sum = 1; }
         if (pice) { const pv = nsm(N1, x * .2 + 3, y * .2 + 9); s0 = .35 + .45 * pv; s1 = 1 - s0; s2 = s3 = s4 = s5 = s6 = 0; sum = 1; b[3] = 0; }
         const inv = 1 / sum; s0 *= inv; s1 *= inv; s2 *= inv; s3 *= inv; s4 *= inv; s5 *= inv; s6 *= inv;
-        const nv = nsm(N1, x * .29 + 51, y * .29 + 13), nb = nsm(N2, x * .11 + 7, y * .11 + 43);
+        const nv0 = nsm(N1, x * .29 + 51, y * .29 + 13), ku = turned && melt ? x + (nsm(N2, x * .05 + y * .03, y * .06 - x * .02 + 5) - .5) * 60 : 0, kv = turned && melt ? y + (nsm(N2, y * .05 - x * .03 + 37, x * .06 + y * .02 + 71) - .5) * 60 : 0, nv = turned && melt && y < 900 ? mix(nsm(N1, ku * .07 + kv * .045 + 11, kv * .075 - ku * .04 + 43) * .5 + nsm(N2, ku * .21 - kv * .13 + 3, kv * .2 + ku * .14 + 17) * .32 + nsm(N1, x * .8 + y * .5, y * .8 - x * .5 + 29) * .18, nv0, sstep(700, 900, y)) : nv0, nb = nsm(N2, x * .11 + 7, y * .11 + 43);
         let blobK = 0, north = 0;
         if (WC) {
           fsamp(TE, FW, FH, wx, wy, q2); blobK = q2[3]; if (blobK > 0) { const mv = (s4 + s6) * blobK; s4 *= 1 - blobK; s6 *= 1 - blobK; s3 += mv; }
@@ -687,12 +724,19 @@ async function paintRegion(S, st, polOn, x0, y0, wW, hW, k, cancelled) {
           if (y > 330 && y < 760) { const patch = sstep(.5, .62, nb * .6 + nv * .4 + (1 - sstep(380, 640, y)) * .34 - .12) * (1 - sstep(560, 700, y)) * .92, mv = s2 * patch; s2 -= mv; s0 += mv; }
           else if (y >= 760 && s0 > 0) { const mv = s0 * sstep(680, 760, y) * .7; s0 -= mv; s2 += mv; }
         }
+        let cover = 0, dry = 0;
+        if (turned) { // the dial: snow comes and goes with the temperature, first on high ground, and never along a straight line
+          const q1w = nsm(N1, x * .13 + y * .05 + 21, y * .16 - x * .04 + 9), q2w = nsm(N2, x * .52 + y * .2 + 5, y * .6 - x * .16 + 61), q3w = nsm(N1, x * 1.5 + 43, y * 1.7 + 17), wob = (nb - .5) * 4 + (q1w - .5) * 6 + (q2w - .5) * 6.5 + (q3w - .5) * 3, high = 4.5 * (s4 + s5), t0 = tempAt(x, y, W4), t = t0 + wob - high; cover = patchy(t); dry = sstep(13, 1, t0 + wob * .4) * (melt ? 0 : 1);
+          if (melt) { const was = y > 330 ? 1 : patchy(t), go = s0 * (1 - Math.min(was, cover)) * sstep(-700, -300, y) * mix(1, sstep(.63, .7, q1w * .42 + q2w * .2 + nsm(N1, ku * .05 - kv * .02 + 61, kv * .055 + ku * .025 + 9) * .38 + sstep(60, 340, y) * .1 - .05 + (q3w - .5) * .1), 1 - sstep(345, 395, y)); s0 -= go; s2 += go * .8; s3 += go * .2 * sstep(300, 460, y); s4 += go * .2 * (1 - sstep(300, 460, y)); const gr = s2 * .62 * sstep(360, 620, y) * (1 - sstep(980, 1100, y)); s2 -= gr; s3 += gr; }
+          else { const m2 = s2 * cover, m3 = s3 * cover, m4 = s4 * cover * .82, m5 = s5 * cover * .7, m6 = s6 * cover; s2 -= m2; s3 -= m3; s4 -= m4; s5 -= m5; s6 -= m6; s0 += m2 + m3 + m4 + m5 + m6; }
+        }
         const gt = sstep(.32, .68, nv);
-        const g0 = GR[0] + (GR2[0] - GR[0]) * gt, g1 = GR[1] + (GR2[1] - GR[1]) * gt, g2 = GR[2] + (GR2[2] - GR[2]) * gt;
+        let g0 = GR[0] + (GR2[0] - GR[0]) * gt, g1 = GR[1] + (GR2[1] - GR[1]) * gt, g2 = GR[2] + (GR2[2] - GR[2]) * gt;
         let h0 = HI[0], h1 = HI[1], h2 = HI[2], c0 = CD[0], c1 = CD[1], c2 = CD[2];
         if (WC) { const u = sstep(360, 540, y), v = sstep(760, 1020, y); h0 = mix(mix(ROCKN[0], ROCKM[0], u), HI[0], v); h1 = mix(mix(ROCKN[1], ROCKM[1], u), HI[1], v); h2 = mix(mix(ROCKN[2], ROCKM[2], u), HI[2], v);
           const cn = (1 - sstep(400, 620, y)) * .7; c0 = mix(CD[0], MOORN[0], cn) ; c1 = mix(CD[1], MOORN[1], cn); c2 = mix(CD[2], MOORN[2], cn);
           const gm = (gt - .5) * .16; c0 *= 1 - gm; c1 *= 1 - gm * .4; c2 *= 1 - gm * 1.5; }
+        if (dry > 0) { const d1 = dry * .8, d2 = dry * .55; g0 += (STRAW[0] * (.92 + .16 * gt) - g0) * d1; g1 += (STRAW[1] * (.92 + .1 * gt) - g1) * d1; g2 += (STRAW[2] - g2) * d1; c0 += (BARE[0] - c0) * d2; c1 += (BARE[1] - c1) * d2; c2 += (BARE[2] - c2) * d2; }
         lr = SN[0] * s0 + IC[0] * s1 + c0 * s2 + g0 * s3 + h0 * s4 + RD[0] * s5 + SA[0] * s6;
         lg = SN[1] * s0 + IC[1] * s1 + c1 * s2 + g1 * s3 + h1 * s4 + RD[1] * s5 + SA[1] * s6;
         lb = SN[2] * s0 + IC[2] * s1 + c2 * s2 + g2 * s3 + h2 * s4 + RD[2] * s5 + SA[2] * s6;
@@ -704,7 +748,7 @@ async function paintRegion(S, st, polOn, x0, y0, wW, hW, k, cancelled) {
           for (let n = 0; n < 10; n++) { const v = n < 4 ? q0[n] : n < 8 ? q1[n - 4] : q2[n - 8]; if (v > b1) { b2 = b1; b1 = v; i1 = n; } else if (v > b2) b2 = v; }
           const kc = KRGB[i1 + 1]; kr = kc[0]; kg = kc[1]; kb = kc[2];
           const df = b1 - b2; bLine = 1 - sstep(.09 * lineHalf, .15 * lineHalf, df); bRim = 1 - sstep(0, .45, df); polA = sstep(.04, .15, b1);
-          const pm = polA * (WC ? .9 : .62); lr += (kr - lr) * pm; lg += (kg - lg) * pm; lb += (kb - lb) * pm;
+          const pm = polA * (WC ? .9 : .62) * (1 - .42 * (melt ? 0 : cover)); lr += (kr - lr) * pm; lg += (kg - lg) * pm; lb += (kb - lb) * pm;
         }
         const tm = 1 + texK * (1 - .85 * snowy) * ((nsm(N2, x * 3.5 + 23, y * 3.5 + 41) - .5) * .32 + (nv - .5) * .2); lr *= tm; lg *= tm; lb *= tm;
         if (WC) {
@@ -740,10 +784,10 @@ async function paintRegion(S, st, polOn, x0, y0, wW, hW, k, cancelled) {
         const fd = sstep(.08, .5, b[3]);
         if (fd > 0) {
           let fr = FO[0], fg = FO[1], fb = FO[2];
-          if (WC && y < 420) { const cz = .4 * (1 - sstep(330, 420, y)); fr += (.27 - fr) * cz; fg += (.42 - fg) * cz; fb += (.43 - fb) * cz; }
+          if (WC && (y < 420 || cover > 0)) { const cz = Math.max(.4 * (1 - sstep(330, 420, y)) * (melt ? cover : 1), melt ? 0 : .44 * cover); fr += (.27 - fr) * cz; fg += (.42 - fg) * cz; fb += (.43 - fb) * cz; }
           if (polOn) { const p2 = polA * .72; fr += (kr * .55 - fr) * p2; fg += (kg * .55 - fg) * p2; fb += (kb * .55 - fb) * p2; }
           if (!WC) { const f = (1 + (shade - 1) * shK) * (1 + (nsm(N1, x * 29, y * 29) - .5) * .35), t = fd * .8; lr += (fr * f - lr) * t; lg += (fg * f - lg) * t; lb += (fb * f - lb) * t; }
-          else { const dab = nsm(N1, x * 1.7 + 31, y * 1.7 + 17), f = .82 + .4 * dab, t = fd * (y < 380 ? .46 : .62) + fd * .3 * sstep(.3, .7, dab) * (y < 380 ? .6 : 1); lr += (fr * f - lr) * t; lg += (fg * f - lg) * t; lb += (fb * f - lb) * t; }
+          else { const dab = nsm(N1, x * 1.7 + 31, y * 1.7 + 17), f = .82 + .4 * dab, ch = melt || y < 380 ? 0 : cover, t = (fd * (y < 380 ? .46 : .62) + fd * .3 * sstep(.3, .7, dab) * (y < 380 ? .6 : 1)) * (1 - .3 * ch); lr += (fr * f - lr) * t; lg += (fg * f - lg) * t; lb += (fb * f - lb) * t; }
         }
         if (poolK > 0) { const e = Math.exp(-(d < 0 ? -d : 0) / 2.4) * poolK, iw = snowy > 1 ? 1 : snowy, pf = 1 - e * (1 - iw); lr *= pf; lg *= pf; lb *= pf; const it = e * 1.7 * iw * (polOn ? .4 : 1); lr += (ICEEDGE[0] - lr) * it; lg += (ICEEDGE[1] - lg) * it; lb += (ICEEDGE[2] - lb) * it; }
         if (polOn) { const rm = 1 - .22 * bRim * polA, bl = bLine * polA * (y > 338 && y < 394 && x > 405 && x < 690 ? 0 : 1); lr *= rm; lg *= rm; lb *= rm; lr += (.11 - lr) * bl; lg += (.1 - lg) * bl; lb += (.09 - lb) * bl; }
@@ -773,7 +817,7 @@ async function paintRegion(S, st, polOn, x0, y0, wW, hW, k, cancelled) {
     if (performance.now() - t0 > 12) { await tick(); if (cancelled && cancelled()) return null; t0 = performance.now(); }
   }
   c.putImageData(img, 0, 0);
-  if (st.gl.kA[2] > 0) drawTrees(c, S, st, polOn, x0, y0, k, wW, hW);
+  if (st.gl.kA[2] > 0) drawTrees(c, S, st, polOn, x0, y0, k, wW, hW, W4);
   return cv;
 }
 function treeList(S, cell, mode) {
@@ -816,7 +860,7 @@ function sprite(type, Hs, tl, td, ink, soft) {
 function treeSprites(st, polOn) {
   const key = st.id + (polOn ? 'p' : 't'); if (SPR[key]) return SPR[key];
   const g = st.gl, tl = polOn ? '#d8d4ca' : g.cTreeL, td = polOn ? '#928d82' : g.cTreeD, ink = polOn ? '#3a352c' : g.cInk, lv = [8, 16, 32, 64], soft = !polOn;
-  return SPR[key] = { lv, con: lv.map(h => sprite(0, h, tl, td, ink, soft)), dec: lv.map(h => sprite(1, h, tl, td, ink, soft)), cold: lv.map(h => polOn ? sprite(0, h, tl, td, ink, soft) : snowTree(h, ink)) };
+  const FALL = [['#c8843a', '#7c4a26'], ['#b9592f', '#6e3022'], ['#cfa347', '#85682c']]; return SPR[key] = { fall: FALL.map(([a, b]) => lv.map(h => sprite(1, h, a, b, ink, soft))), bare: lv.map(h => bareTree(h, ink, 0)), bareS: lv.map(h => bareTree(h, ink, 1)), lv, con: lv.map(h => sprite(0, h, tl, td, ink, soft)), dec: lv.map(h => sprite(1, h, tl, td, ink, soft)), cold: lv.map(h => polOn ? sprite(0, h, tl, td, ink, soft) : snowTree(h, ink)) };
 }
 // beyond the Wall the firs are blue-black with snow on the windward side
 function snowTree(h, ink) {
@@ -824,7 +868,21 @@ function snowTree(h, ink) {
   c.globalAlpha = .85; c.fillStyle = '#f2f6f8'; c.beginPath(); c.moveTo(cx, by - 1.55 * u); c.lineTo(cx - .2 * u, by - .95 * u); c.lineTo(cx - .06 * u, by - 1.02 * u); c.closePath(); c.fill();
   c.beginPath(); c.moveTo(cx - .24 * u, by - .8 * u); c.lineTo(cx - .4 * u, by - .3 * u); c.lineTo(cx - .16 * u, by - .5 * u); c.closePath(); c.fill(); return cv;
 }
-function drawTrees(c, S, st, polOn, x0, y0, k, wW, hW) {
+// what a tree wears: leaf, russet, bare twigs, or snow
+function seasonTree(spr, li, x, y, dec, t, melt) {
+  if (y <= -380) return null; const s = lies(t); if (!dec) return s > .42 ? spr.cold[li] : spr.con[li];
+  if (melt) return spr.dec[li]; return s > .42 ? spr.bareS[li] : t < 4.5 ? spr.bare[li] : t < 15 ? spr.fall[(Math.abs(x * 13 + y * 7) | 0) % 3][li] : spr.dec[li];
+}
+// a leafless tree, with or without snow on its boughs
+function bareTree(h, ink, snow) {
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(h * .72) + 2; cv.height = h + 2; const c = cv.getContext('2d'), u = h / 1.58, cx = cv.width / 2, by = h + 1; c.lineCap = 'round';
+  if (snow) { c.globalAlpha = .55; c.fillStyle = '#dfe6ee'; c.beginPath(); c.arc(cx, by - .84 * u, .46 * u, 0, 6.2832); c.fill(); c.globalAlpha = 1; } else { c.globalAlpha = .34; c.fillStyle = '#8d7a63'; c.beginPath(); c.arc(cx, by - .84 * u, .46 * u, 0, 6.2832); c.fill(); c.globalAlpha = 1; }
+  const L = [[0, 0, 0, -.62], [0, -.42, -.34, -1.0], [0, -.42, .36, -1.02], [0, -.6, -.1, -1.3], [0, -.6, .16, -1.26], [-.2, -.78, -.44, -.86], [.2, -.78, .46, -.84]];
+  const go = (dx, dy, w, col, a) => { c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = Math.max(.6, u * w); c.beginPath(); for (const [a0, b0, a1, b1] of L) { c.moveTo(cx + a0 * u + dx, by + b0 * u + dy); c.lineTo(cx + a1 * u + dx, by + b1 * u + dy); } c.stroke(); };
+  go(0, 0, .085, ink, .72); if (snow) go(-.04 * u, -.07 * u, .06, '#fbfcfc', .95); c.globalAlpha = 1; return cv;
+}
+function drawTrees(c, S, st, polOn, x0, y0, k, wW, hW, W4 = SEASON_NOW) {
+  const turned = W4 !== SEASON_NOW && !polOn, melt = W4 < SEASON_NOW;
   const cell = st.gl.kA[3], list = treeList(S, cell, st.gl.kA[2]), spr = treeSprites(st, polOn), m = cell * 2;
   c.save(); if (polOn) { c.globalCompositeOperation = 'multiply'; c.globalAlpha = .85; }
   for (let i = 0; i < list.length; i += 4) {
@@ -832,10 +890,17 @@ function drawTrees(c, S, st, polOn, x0, y0, k, wW, hW) {
     if (x < x0 - m || x > x0 + wW + m || y < y0 - m || y > y0 + hW + m * 1.6) continue;
     const sz = list[i + 2], target = 1.58 * sz * k;
     let li = 0; while (li < spr.lv.length - 1 && spr.lv[li] < target) li++;
-    const Hs = spr.lv[li], cv = y < 372 && y > -380 ? spr.cold[li] : list[i + 3] ? spr.dec[li] : spr.con[li], sc = sz * k / (Hs / 1.58);
+    let cv = y < 372 && y > -380 ? spr.cold[li] : list[i + 3] ? spr.dec[li] : spr.con[li]; if (turned) cv = seasonTree(spr, li, x, y, list[i + 3], tempAt(x, y, W4) + (((x * 7.3 + y * 3.1) % 5 + 5) % 5 - 2.5) * 1.5, melt) || cv; const Hs = spr.lv[li], sc = sz * k / (Hs / 1.58);
     c.drawImage(cv, (x - x0) * k - cv.width / 2 * sc, (y - y0) * k - (Hs + 1) * sc, cv.width * sc, cv.height * sc);
   }
   c.restore();
+}
+// how much earlier or later than the plain temperature each spot turns white: the same wobble as in paintRegion, for the mask that carries one season into the next
+function snowWobble(S, q, w, h) {
+  const F = S.F, N1 = S.N1, N2 = S.N2, b = new Float32Array(4), out = new Float32Array(w * h);
+  for (let j = 0, n = 0; j < h; j++) for (let i = 0; i < w; i++, n++) { const x = BND.x0 + (i + .5) * q, y = BND.y0 + (j + .5) * q; fsamp(F.tex.B, F.w, F.h, x, y, b);
+    out[n] = (nsm(N2, x * .11 + 7, y * .11 + 43) - .5) * 4 + (nsm(N1, x * .13 + y * .05 + 21, y * .16 - x * .04 + 9) - .5) * 6 + (nsm(N2, x * .52 + y * .2 + 5, y * .6 - x * .16 + 61) - .5) * 6.5 - 4.5 * Math.min(1, b[0] + b[1]) - clamp((x - 520) / 400, -1, 1) * 1.2; }
+  return out;
 }
 function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
 const toPts = f => { const a = []; for (let i = 0; i < f.length; i += 2) a.push([f[i], f[i + 1]]); return a; };
@@ -1144,14 +1209,17 @@ function placeRelief(sh) {
   out.push({ x: 357.5, y: 219.5, H: 14, kind: 'hill', v: 1, pal: 'snow', t: 0 }); // the lone hill under the Fist
   return out.sort((a, b) => a.y - b.y);
 }
-function drawRelief(c, sh, s, z, pol, cull) { // c is in map units; s = canvas px per unit; z = screen px per unit
+function drawRelief(c, sh, s, z, pol, cull, W4 = SEASON_NOW) { // c is in map units; s = canvas px per unit; z = screen px per unit
   const shrink = Math.pow(Math.max(z, .3) / .68, -.2);
   for (const g of sh.relief) {
     const a = g.t ? sstep(g.t * .85, g.t * 1.1, z) : 1; if (a <= .02) continue;
     const H = g.H * shrink; if (cull && (g.x + H * 1.6 < cull[0] || g.x - H * 1.6 > cull[2] || g.y < cull[1] || g.y - H > cull[3])) continue;
     const want = H * s; let i = 0; while (i < RLV.length - 1 && RLV[i] < want * .92) i++;
-    const sp = reliefSprite(g.kind, g.v, pol ? 'pol' : g.pal, RLV[i]);
-    c.globalAlpha = a; c.drawImage(sp.cv, g.x - sp.cx * H, g.y - sp.by * H, sp.cv.width / sp.H * H, sp.cv.height / sp.H * H);
+    const put = (pal, al) => { const sp = reliefSprite(g.kind, g.v, pal, RLV[i]); c.globalAlpha = al; c.drawImage(sp.cv, g.x - sp.cx * H, g.y - sp.by * H, sp.cv.width / sp.H * H, sp.cv.height / sp.H * H); };
+    if (pol || W4 === SEASON_NOW) { put(pol ? 'pol' : g.pal, a); continue; }
+    const sn = lies(tempAt(g.x, g.y - H, W4) - (g.kind === 'peak' ? 7 : 3)); // heights whiten first and thaw last
+    if (g.kind === 'drift') { if (sn > .1) put('snow', a * sn); continue; }
+    if (g.pal === 'snow') { if (sn < .98) put(g.kind === 'peak' ? 'stone' : 'moor', a); if (sn > .02) put('snow', a * sn); } else { put(g.pal, a); if (W4 > SEASON_NOW && sn > .02) put('snow', a * sn); }
   }
   c.globalAlpha = 1;
 }
@@ -1219,7 +1287,7 @@ const PIC = {
   unicorn: { f: ['M21.8 1.6L14 7.6C10.4 7.4 7.6 9 6 12.4L3.4 17.4C3 18.8 4 20.4 5.6 20.2L10 17.4C11.6 17.8 12.8 17.4 13.8 16.4C13.8 18.6 13.2 20.4 12.2 22H21C21.4 16 20.4 11.6 17.4 9Z'] },
 };
 const PICP = {};
-function drawPic(c, name, x, y, R, col, glow) {
+export function drawPic(c, name, x, y, R, col, glow) {
   const D = PIC[name] || PIC.ruin, p = PICP[name] || (PICP[name] = { f: (D.f || []).map(s => new Path2D(s)), s: (D.s || []).map(s => new Path2D(s)) }), k = R / 12;
   c.save(); c.translate(x, y); c.scale(k, k); c.translate(-12, -12); c.lineJoin = c.lineCap = 'round';
   for (const [w, st] of glow ? [[7.5, glow + '.34)'], [4.6, glow + '.72)']] : []) { c.lineWidth = w; c.strokeStyle = st; for (const q of p.f) c.stroke(q); for (const q of p.s) c.stroke(q); }
@@ -1258,8 +1326,8 @@ function compass(c, x, y, r, px, ink, legend, light, cap) {
 }
 
 // a place's own drawing on a dab of its realm's colour, for the notes in the margin
-export function paintEmblem(cv, id, css, dpr, night) {
-  const p = findPlace(id), W = cv.width = cv.height = Math.round(css * dpr), c = cv.getContext('2d'); cv.part = ''; if (!p) return; if (p.kind === 'part') { paintPart(cv, p, css, dpr, night); return; }
+export function paintEmblem(cv, id, css, dpr, night, season = SEASON_NOW) {
+  const p = findPlace(id), W = cv.width = cv.height = Math.round(css * dpr), c = cv.getContext('2d'); cv.part = ''; if (!p) return; if (p.kind === 'part') { paintPart(cv, p, css, dpr, night, season); return; }
   const base = p.kind === 'lore' || p.k === 1 ? (p.tag === 'theory' ? '#d9a59b' : p.tag === 'fan' ? '#d8bd85' : p.tag === 'show' ? '#bda9d3' : '#a9cbd8') : KINGDOM_COLORS[p.k], [r, g, b] = hex(base), T = noiseTile(9), I = c.createImageData(W, W), s = id.length * 7;
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const u = x / W * 2 - 1, v = y / W * 2 - 1, d = Math.hypot(u, v * 1.06) + (nsm(T, x / W * 60 + s, y / W * 60) - .5) * .5, a = 1 - sstep(.8, .84, d), rim = sstep(.55, .82, d), gr = nsm(T, x / dpr * 2.2, y / dpr * 2.2), m = (1 - .24 * rim) * (1 + (gr - .5) * .16), o = (y * W + x) * 4; I.data[o] = r * m * 255; I.data[o + 1] = g * m * 255; I.data[o + 2] = b * m * 255; I.data[o + 3] = a * (.55 + .4 * rim) * (night ? 200 : 255); }
   c.putImageData(I, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0); const h = css / 2;
@@ -1335,8 +1403,8 @@ const kramp = (m, t) => t < .5 ? kmix(m[0], m[1], t * 2) : kmix(m[1], m[2], t * 
 function khull(P) { const s = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), x = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), h = l => { const r = []; for (const p of l) { while (r.length > 1 && x(r[r.length - 2], r[r.length - 1], p) <= 0) r.pop(); r.push(p); } r.pop(); return r; }; return [...h(s), ...h(s.reverse())]; }
 
 // c is already in projected units; k = canvas px per unit
-function siteKit(c, k, night) {
-  const Q = night ? SCOL.night : SCOL.day, px = 1 / k, pen = clamp(.6, .85 * px, 2.1 * px), fine = k > 1.7, INK = a => `rgba(${Q.ink},${a})`;
+function siteKit(c, k, night, W4 = SEASON_NOW) {
+  const E4 = siteSeason(W4), Q = seasonColours(night ? SCOL.night : SCOL.day, night, E4), px = 1 / k, pen = clamp(.6, .85 * px, 2.1 * px), fine = k > 1.7, INK = a => `rgba(${Q.ink},${a})`;
   const line = P => { c.beginPath(); c.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) c.lineTo(P[i][0], P[i][1]); };
   const area = P => { line(P); c.closePath(); };
   const hand = rng(29);
@@ -1346,7 +1414,7 @@ function siteKit(c, k, night) {
   // a soft-cornered line through points, for the lower edge of lying snow
   const drift = E => { c.beginPath(); c.moveTo(E[0][0], E[0][1]); for (let i = 1; i < E.length - 1; i++) c.quadraticCurveTo(E[i][0], E[i][1], (E[i][0] + E[i + 1][0]) / 2, (E[i][1] + E[i + 1][1]) / 2); c.lineTo(E[E.length - 1][0], E[E.length - 1][1]); };
   const lit = (nx, ny, nz) => { const n = Math.hypot(nx, ny, nz) || 1; return clamp(.42 + .62 * (nx * KL[0] + ny * KL[1] + nz * KL[2]) / n, 0, 1); };
-  const K = { c, k, Q, px, pen, fine, INK, line, area, ink, lit, drift, r: rng(7) };
+  const K = { season: E4, c, k, Q, px, pen, fine, INK, line, area, ink, lit, drift, r: rng(7) };
   // flat colour that is a little thinner at the foot, with pigment gathered along its edge
   K.wash = (P, col, t, foot = .16, edge = .28) => { const m = Array.isArray(col) ? col : null, a = m ? kramp(m, t) : col, ys = P.map(p => p[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
     area(P); if (m && foot && y1 - y0 > 4) { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, kramp(m, clamp(t - .05, 0, 1))); g.addColorStop(1, kramp(m, clamp(t + foot, 0, 1))); c.fillStyle = g; } else c.fillStyle = a; c.fill();
@@ -1368,7 +1436,7 @@ function siteKit(c, k, night) {
   K.slope = (A, B, C, D, o = {}) => { const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [D[0] - A[0], D[1] - A[1], D[2] - A[2]]; let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[2] < 0) n = n.map(q => -q); if (n[1] * KH + n[2] * KV <= .02 * Math.hypot(...n)) return false;
     const t = lit(...n), P = [A, B, C, D].map(q => kp(...q)), at = (s, h) => { const p = [mix(mix(A[0], B[0], s), mix(D[0], C[0], s), h), mix(mix(A[1], B[1], s), mix(D[1], C[1], s), h), mix(mix(A[2], B[2], s), mix(D[2], C[2], s), h)]; return kp(...p); }, W = Math.hypot(...u), base = o.mat || Q.slate; K.wash(P, base, t, .1, .3);
     if (o.lines !== 0) { const m = o.mat ? 6 : 9, q = Math.max(2, Math.round(W / m)); c.lineWidth = pen * .55; c.strokeStyle = INK(.3); c.beginPath(); for (let i = 1; i < q; i++) { const s = (i + (K.r() - .5) * .5) / q, a = at(s, 0), b = at(s, .25 + .6 * K.r()); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } c.stroke(); }
-    const sn = o.snow ?? .75; if (sn > 0) { const q = Math.max(3, Math.round(W / 11)), E = [], lo = 1 - sn; for (let i = 0; i <= q; i++) E.push(at(clamp((i + (i && i < q ? (K.r() - .5) * .7 : 0)) / q, 0, 1), clamp(lo * (.55 + .75 * K.r()) + (K.r() < .16 ? .14 : 0), .03, .8)));
+    const sn = Math.min(.97, (o.snow ?? .75) * E4.f); if (sn > .02) { const q = Math.max(3, Math.round(W / 11)), E = [], lo = 1 - sn; for (let i = 0; i <= q; i++) E.push(at(clamp((i + (i && i < q ? (K.r() - .5) * .7 : 0)) / q, 0, 1), clamp(lo * (.55 + .75 * K.r()) + (K.r() < .16 ? .14 : 0), .03, .8)));
       drift(E); c.lineTo(P[2][0], P[2][1]); c.lineTo(P[3][0], P[3][1]); c.closePath(); const g = c.createLinearGradient(P[0][0], P[0][1], P[3][0], P[3][1]); g.addColorStop(0, kramp(Q.snow, clamp(t * 1.02 - .1, 0, 1))); g.addColorStop(1, kramp(Q.snow, clamp(t * 1.15, 0, 1))); c.fillStyle = g; c.fill(); drift(E); c.lineWidth = pen * .55; c.strokeStyle = INK(.3); c.stroke();
       c.lineCap = 'round'; for (let i = 0; i < W / 13; i++) { const u0 = K.r() * .92, h = lo + .12 + (.8 - lo) * K.r(), l = (3 + 7 * K.r()) / W, a = at(u0, h), b = at(Math.min(.99, u0 + l), h - .015); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineWidth = .7 + .7 * K.r(); c.strokeStyle = K.r() < .6 ? kramp(base, t) : kramp(Q.snow, .1); c.globalAlpha = .22 + .3 * K.r(); c.stroke(); } c.globalAlpha = 1;
       const m = Math.round(W / 10); c.lineWidth = pen * .5; c.strokeStyle = INK(.13); c.beginPath(); for (let i = 1; i < m; i++) { const u0 = i / m, a = at(u0, lo + .1), b = at(u0, .94); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } c.stroke(); }
@@ -1395,7 +1463,7 @@ function siteKit(c, k, night) {
     if (cap === 'cone') K.cone(x, y, top, r * (o.eave || 1.2), o.ch || r * 1.9, o.snow); else if (cap === 'flat') K.crown(x, y, top, r + (o.lip ?? 1.6), mat, o.ch || 5); return { win: (a, zz, w = 2.6, hh = 7, q) => { const p = kp(x + Math.cos(a) * r, y + Math.sin(a) * r, zz), f = Math.sin(a); if (f < .12) return; const L = Q.lamp && !(q && q.dark) && K.r() < .6; c.fillStyle = L ? Q.lamp : Q.win; c.fillRect(p[0] - w * f / 2, p[1] - hh * KH, w * f, hh * KH); c.lineWidth = pen * .5; c.strokeStyle = INK(.55); c.strokeRect(p[0] - w * f / 2, p[1] - hh * KH, w * f, hh * KH); } }; };
   K.crown = (x, y, z, r, mat, h) => { const n = Math.max(8, Math.round(r * 6.28 / 6.5)), ring = (f0, f1) => { for (let i = 0; i < n; i++) { const a = (i + .5) / n * 6.2832, s = Math.sin(a); if (s < f0 || s >= f1) continue; const w = r * 6.28 / n * .58 * Math.max(.3, Math.abs(s)), p = kp(x + Math.cos(a) * r, y + s * r, z), t = lit(s > 0 ? Math.cos(a) : -Math.cos(a), Math.abs(s), 0); c.fillStyle = kramp(mat, clamp(t, 0, 1)); c.fillRect(p[0] - w / 2, p[1] - h * KH, w, h * KH); c.lineWidth = pen * .65; c.strokeStyle = INK(.7); c.strokeRect(p[0] - w / 2, p[1] - h * KH, w, h * KH); } };
     const R = ell(x, y, z, r); area(R); c.fillStyle = kramp(mat, .3); c.fill(); ring(-2, 0); { const f = ell(x, y, z + .6, r * .87); c.save(); area(f); c.clip(); c.fillStyle = kramp(Q.snow, .1); c.fill(); area(f.map(p => [p[0] + h * .95, p[1] - h * .1])); c.fillStyle = kramp(Q.snow, .88); c.fill(); if (r > 30) { c.strokeStyle = INK(.22); c.lineWidth = pen * .7; for (let i = 0; i < 26; i++) { const a = K.r() * 6.28, d = Math.sqrt(K.r()) * r * .78, p = kp(x + Math.cos(a) * d, y + Math.sin(a) * d, z), l = 4 + 9 * K.r(); c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[0] + l * .5, p[1] - 1.5, p[0] + l, p[1] + .6); c.stroke(); } const p = kp(x - r * .2, y + r * .1, z); c.fillStyle = kramp(Q.wood, .3); area([[p[0] - 6, p[1] - 3], [p[0] + 5, p[1] - 4], [p[0] + 7, p[1] + 3], [p[0] - 5, p[1] + 4]]); c.fill(); ink([[p[0] - 6, p[1] - 3], [p[0] + 5, p[1] - 4], [p[0] + 7, p[1] + 3], [p[0] - 5, p[1] + 4]], 1, .85, true); } c.restore(); } ink(R, .8, .7, true); ring(0, 2); };
-  K.cone = (x, y, z, r, h, snow = .72) => { const ap = kp(x, y, z + h), E = ell(x, y, z - 1, r, 0, Math.PI), g = c.createLinearGradient(x - r, 0, x + r, 0); g.addColorStop(0, kramp(Q.slate, .75)); g.addColorStop(.4, kramp(Q.slate, .8)); g.addColorStop(1, kramp(Q.slate, .05)); area([ap, ...E]); c.fillStyle = g; c.fill();
+  K.cone = (x, y, z, r, h, snow = .72) => { snow = Math.min(.97, snow * E4.f); if (snow < .02) snow = 0; const ap = kp(x, y, z + h), E = ell(x, y, z - 1, r, 0, Math.PI), g = c.createLinearGradient(x - r, 0, x + r, 0); g.addColorStop(0, kramp(Q.slate, .75)); g.addColorStop(.4, kramp(Q.slate, .8)); g.addColorStop(1, kramp(Q.slate, .05)); area([ap, ...E]); c.fillStyle = g; c.fill();
     c.lineWidth = pen * .5; c.strokeStyle = INK(.35); c.beginPath(); for (let i = 1; i < 6; i++) { const p = E[Math.round(i / 6 * (E.length - 1))]; c.moveTo(p[0], p[1]); c.lineTo(mix(p[0], ap[0], .4), mix(p[1], ap[1], .4)); } c.stroke();
     if (snow > 0) { const S = E.filter((_, i) => i % 3 === 0 || i === E.length - 1).map((p, i, A) => { const f = clamp((1 - snow) * (.55 + .8 * K.r()) + (i < A.length * .3 ? .1 : 0), .04, .8); return [mix(p[0], ap[0], f), mix(p[1], ap[1], f)]; }), q = c.createLinearGradient(x - r, 0, x + r, 0); q.addColorStop(0, kramp(Q.snow, .95)); q.addColorStop(.46, kramp(Q.snow, 1)); q.addColorStop(.64, kramp(Q.snow, .5)); q.addColorStop(1, kramp(Q.snow, .05)); drift(S); c.lineTo(ap[0], ap[1]); c.closePath(); c.fillStyle = q; c.fill(); drift(S); c.lineWidth = pen * .5; c.strokeStyle = INK(.28); c.stroke(); }
     ink([ap, ...E], 1, .88, true); c.lineWidth = pen; c.strokeStyle = INK(.8); line([ap, [ap[0], ap[1] - 3]]); c.stroke(); };
@@ -1404,23 +1472,24 @@ function siteKit(c, k, night) {
   K.steam = (x, y, z, s = 1, n = 6, a = .3) => { const p = kp(x, y, z); for (let i = 0; i < n; i++) K.puff(p[0] + (4 * Math.sin(i * 1.3 + x) + i * 1.8) * s, p[1] - i * 6.5 * s, (6 + i * 2.6) * s, a * (1 - i / (n + 1))); };
   K.fir = (x, y, h, o = {}) => { const p = kp(x, y), w = h * (o.w || .27), n = h > 26 ? 4 : 3, dk = o.d || Q.firD, lt = o.l || Q.firL; c.fillStyle = Q.bark; c.fillRect(p[0] - h * .022, p[1] - h * .12, h * .044, h * .12);
     for (let i = 0; i < n; i++) { const b = p[1] - h * (.06 + i * .2), t = b - h * (.42 - i * .015), ww = w * (1 - i * .2), j = (K.r() - .5) * h * .03; c.beginPath(); c.moveTo(p[0] + j * .4, Math.max(t, p[1] - h)); c.quadraticCurveTo(p[0] + ww * .3, mix(t, b, .6), p[0] + ww, b + j); c.quadraticCurveTo(p[0] + ww * .4, b - h * .035, p[0], b + h * .025); c.quadraticCurveTo(p[0] - ww * .4, b - h * .03, p[0] - ww, b - j); c.quadraticCurveTo(p[0] - ww * .3, mix(t, b, .6), p[0] + j * .4, Math.max(t, p[1] - h)); c.closePath(); c.fillStyle = dk; c.fill();
-      c.beginPath(); c.moveTo(p[0], Math.max(t, p[1] - h)); c.quadraticCurveTo(p[0] - ww * .3, mix(t, b, .6), p[0] - ww, b - j); c.quadraticCurveTo(p[0] - ww * .5, b - h * .03, p[0] - ww * .12, b - h * .03); c.closePath(); c.fillStyle = lt; c.fill(); if (o.snow !== 0 && K.r() < .72) { c.beginPath(); c.moveTo(p[0] - ww * .2, mix(t, b, .42)); c.quadraticCurveTo(p[0] - ww * .5, mix(t, b, .7), p[0] - ww * .96, b - j - .4); c.quadraticCurveTo(p[0] - ww * .5, mix(t, b, .84), p[0] - ww * .16, mix(t, b, .62)); c.closePath(); c.fillStyle = kramp(Q.snow, .92); c.fill(); } }
+      c.beginPath(); c.moveTo(p[0], Math.max(t, p[1] - h)); c.quadraticCurveTo(p[0] - ww * .3, mix(t, b, .6), p[0] - ww, b - j); c.quadraticCurveTo(p[0] - ww * .5, b - h * .03, p[0] - ww * .12, b - h * .03); c.closePath(); c.fillStyle = lt; c.fill(); if (o.snow !== 0 && K.r() < .72 * E4.f) { c.beginPath(); c.moveTo(p[0] - ww * .2, mix(t, b, .42)); c.quadraticCurveTo(p[0] - ww * .5, mix(t, b, .7), p[0] - ww * .96, b - j - .4); c.quadraticCurveTo(p[0] - ww * .5, mix(t, b, .84), p[0] - ww * .16, mix(t, b, .62)); c.closePath(); c.fillStyle = kramp(Q.snow, .92); c.fill(); if (E4.win > .3) { c.beginPath(); c.moveTo(p[0] + ww * .06, mix(t, b, .3)); c.quadraticCurveTo(p[0] + ww * .4, mix(t, b, .72), p[0] + ww * .8, b - h * .02); c.quadraticCurveTo(p[0] + ww * .3, mix(t, b, .84), p[0] + ww * .02, mix(t, b, .62)); c.closePath(); c.globalAlpha = .75 * E4.win; c.fillStyle = kramp(Q.snow, .5); c.fill(); c.globalAlpha = 1; } } }
     if (k > 1.2) { c.lineWidth = pen * .5; c.strokeStyle = INK(.4); c.beginPath(); c.moveTo(p[0], p[1] - h); c.quadraticCurveTo(p[0] + w * .45, p[1] - h * .5, p[0] + w, p[1] - h * .07); c.stroke(); } };
   K.oak = (x, y, h, o = {}) => { const p = kp(x, y), R = h * .34, cy = p[1] - h * .62, dk = o.d || Q.leafD, lt = o.l || Q.leafL; c.strokeStyle = Q.bark; c.lineCap = 'round'; c.lineWidth = h * .06; c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[0] - h * .02, p[1] - h * .2, p[0] + h * .01, cy); c.stroke(); c.lineWidth = h * .03; c.beginPath(); c.moveTo(p[0], p[1] - h * .3); c.lineTo(p[0] - R * .7, cy); c.moveTo(p[0], p[1] - h * .34); c.lineTo(p[0] + R * .65, cy - R * .1); c.stroke();
     const leaf = (n, r0, dx, dy, col, q0, q1, A) => { c.fillStyle = col; for (let i = 0; i < n; i++) { const a = K.r() * 6.283, d = Math.sqrt(K.r()) * r0, q = mix(q0, q1, K.r()) * h; c.globalAlpha = A; c.beginPath(); c.ellipse(p[0] + dx + Math.cos(a) * d * 1.12, cy + dy + Math.sin(a) * d * .78, q, q * .72, a, 0, 6.3); c.fill(); } c.globalAlpha = 1; };
-    leaf(26, R, h * .02, h * .03, dk, .07, .13, .95); leaf(18, R * .84, -h * .05, -h * .03, kmix(dk, lt, .5), .05, .09, .9); leaf(14, R * .62, -h * .09, -h * .08, lt, .035, .07, .9); if (o.snow !== 0) leaf(7, R * .6, -h * .07, -h * .17, kramp(Q.snow, .95), .02, .045, .75);
+    if (E4.win > .45) { c.lineCap = 'round'; const bs = [[0, -.36, -.3, -.72], [0, -.36, .3, -.74], [0, -.5, -.12, -.98], [0, -.5, .15, -.95], [-.16, -.56, -.4, -.6], [.16, -.58, .4, -.62], [-.06, -.72, -.26, -.92], [.08, -.72, .3, -.88]]; for (const [dy, w, col] of [[0, .03, Q.bark], [-.018, .02, kramp(Q.snow, .95)]]) { c.lineWidth = h * w; c.strokeStyle = col; c.beginPath(); for (const b of bs) { c.moveTo(p[0] + b[0] * h, p[1] + (b[1] + dy) * h); c.quadraticCurveTo(p[0] + (b[0] + b[2]) * .5 * h, p[1] + (b[1] + b[3] + .06) * .5 * h, p[0] + b[2] * h, p[1] + (b[3] + dy) * h); } c.stroke(); } return; }
+    leaf(26, R, h * .02, h * .03, dk, .07, .13, .95); leaf(18, R * .84, -h * .05, -h * .03, kmix(dk, lt, .5), .05, .09, .9); leaf(14, R * .62, -h * .09, -h * .08, lt, .035, .07, .9); if (o.snow !== 0 && E4.f > .3) leaf(7, R * .6, -h * .07, -h * .17, kramp(Q.snow, .95), .02, .045, .75);
     if (k > 1.2) { c.lineWidth = pen * .55; c.strokeStyle = INK(.45); for (let i = 0; i < 7; i++) { const a = 3.4 + i * .75 + K.r() * .4, X = p[0] + Math.cos(a) * R * 1.12, Y = cy + Math.sin(a) * R * .84; c.beginPath(); c.arc(X, Y, h * .06, a - 1.3, a + 1.3); c.stroke(); } } };
   return K;
 }
 
 // Paints part of a place. site.list(K) gives solids with their depth; site.ground(K) the land. Returns a canvas, or null when cancelled.
 // x0,y0,w,h are projected units; k is canvas px per unit. bare = castle only, cut out, for the small picture on the map.
-async function paintSite(site, night, x0, y0, w, h, k, dead, bare) {
-  const W = Math.max(8, Math.round(w * k)), H = Math.max(8, Math.round(h * k)), mk = (a, b) => { const q = document.createElement('canvas'); q.width = a; q.height = b; return q; }, cv = mk(W, H), c = cv.getContext('2d'), K = siteKit(c, k, night), Q = K.Q; let t0 = performance.now();
+async function paintSite(site, night, x0, y0, w, h, k, dead, bare, W4 = SEASON_NOW) {
+  const W = Math.max(8, Math.round(w * k)), H = Math.max(8, Math.round(h * k)), mk = (a, b) => { const q = document.createElement('canvas'); q.width = a; q.height = b; return q; }, cv = mk(W, H), c = cv.getContext('2d'), K = siteKit(c, k, night, W4), Q = K.Q; let t0 = performance.now();
   const pause = async () => { if (performance.now() - t0 > 14) { await tick(); t0 = performance.now(); } return dead && dead(); };
   c.lineCap = c.lineJoin = 'round'; c.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); const see = b => b[2] > x0 && b[0] < x0 + w && b[3] > y0 && b[1] < y0 + h;
   // land: soft washes go down small and are scaled up, which blurs them the way wet paint spreads
-  if (!bare) { const sk = Math.min(k, .16), s = mk(Math.max(4, Math.ceil(w * sk) + 2), Math.max(4, Math.ceil(h * sk) + 2)), g = s.getContext('2d'); g.setTransform(sk, 0, 0, sk, -x0 * sk + 1, -y0 * sk + 1); g.lineCap = g.lineJoin = 'round'; site.soft(siteKit(g, sk, night)); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(s, x0 - 1 / sk, y0 - 1 / sk, s.width / sk, s.height / sk); if (await pause()) return null; }
+  if (!bare) { const sk = Math.min(k, .16), s = mk(Math.max(4, Math.ceil(w * sk) + 2), Math.max(4, Math.ceil(h * sk) + 2)), g = s.getContext('2d'); g.setTransform(sk, 0, 0, sk, -x0 * sk + 1, -y0 * sk + 1); g.lineCap = g.lineJoin = 'round'; site.soft(siteKit(g, sk, night, W4)); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(s, x0 - 1 / sk, y0 - 1 / sk, s.width / sk, s.height / sk); if (await pause()) return null; }
   site.ground(K, bare); if (await pause()) return null;
   const list = site.list(K, bare).filter(o => !o.bb || see(o.bb)).sort((a, b) => a.y - b.y);
   // cast shadows, laid down together so they never double up
@@ -1501,12 +1570,12 @@ const WF = (() => {
     // the moat: banks, water, thin ice along the edges
     const M0 = grow(IN, 27), M1 = grow(OUT, -22); ring(K, grow(IN, 14), grow(OUT, -10)); c.fillStyle = Q.bank; c.globalAlpha = .55; c.fill('evenodd'); c.globalAlpha = 1;
     ring(K, M0, M1); c.fillStyle = Q.moat; c.fill('evenodd'); c.save(); ring(K, M0, M1); c.clip('evenodd'); for (const [P, s] of [[M0, 1], [M1, 1]]) { area(K, P); c.lineWidth = 26; c.strokeStyle = Q.deep; c.globalAlpha = .28; c.stroke(); c.lineWidth = 11; c.strokeStyle = Q.deep; c.stroke(); c.globalAlpha = 1; }
-    for (let i = 0; i < 64; i++) { const a = r() * 360, f = r() < .5 ? .1 + .16 * r() : .74 + .2 * r(), p = at(M0, a), q = at(M1, a), x = mix(p[0], q[0], f), y = mix(p[1], q[1], f), t = Math.atan2(at(M0, a + 3)[1] - p[1], at(M0, a + 3)[0] - p[0]), z = kp(x, y), w = 9 + 17 * r(); c.save(); c.translate(z[0], z[1]); c.transform(1, 0, 0, KV, 0, 0); c.rotate(t); c.beginPath(); for (let j = 0; j < 7; j++) { const b = j / 7 * 6.283; c.lineTo(Math.cos(b) * w * (.75 + .4 * r()), Math.sin(b) * 5.5 * (.7 + .5 * r())); } c.closePath(); c.fillStyle = Q.ice; c.globalAlpha = .8; c.fill(); c.lineWidth = K.pen * .6; c.strokeStyle = K.INK(.35); c.stroke(); c.restore(); }
+    for (let i = 0; i < 64; i++) { const a = r() * 360, f = r() < .5 ? .1 + .16 * r() : .74 + .2 * r(), p = at(M0, a), q = at(M1, a), x = mix(p[0], q[0], f), y = mix(p[1], q[1], f), t = Math.atan2(at(M0, a + 3)[1] - p[1], at(M0, a + 3)[0] - p[0]), z = kp(x, y), w = 9 + 17 * r(); c.save(); c.translate(z[0], z[1]); c.transform(1, 0, 0, KV, 0, 0); c.rotate(t); c.beginPath(); for (let j = 0; j < 7; j++) { const b = j / 7 * 6.283; c.lineTo(Math.cos(b) * w * (.75 + .4 * r()), Math.sin(b) * 5.5 * (.7 + .5 * r())); } c.closePath(); c.fillStyle = Q.ice; c.globalAlpha = .8 * Math.min(1, K.season.f); c.fill(); c.lineWidth = K.pen * .6; c.strokeStyle = K.INK(.35); c.stroke(); c.restore(); }
     c.strokeStyle = Q.foam; c.lineWidth = K.pen * 1.1; for (let i = 0; i < 90; i++) { const a = r() * 360, f = .32 + .4 * r(), p = at(M0, a), q = at(M1, a), p2 = at(M0, a + 2.4), q2 = at(M1, a + 2.4), u = kp(mix(p[0], q[0], f), mix(p[1], q[1], f)), v = kp(mix(p2[0], q2[0], f), mix(p2[1], q2[1], f)); c.globalAlpha = .3 + .4 * r(); K.line([u, v]); c.stroke(); } c.globalAlpha = 1; c.restore(); ink(gp([...M0, M0[0]]), .8, .55); ink(gp([...M1, M1[0]]), .8, .55);
     // yards: worn cobble and footprints
     c.lineWidth = K.pen * .6; c.strokeStyle = K.INK(.2); for (const [x, y, rx, ry, n] of [[-40, 170, 150, 86, 90], [190, -132, 80, 40, 30], [240, 196, 90, 50, 30], [-280, 150, 110, 60, 36]]) for (let i = 0; i < n * (k > 1.6 ? 2 : 1); i++) { const a = r() * 6.3, q = Math.sqrt(r()), p = kp(x + Math.cos(a) * rx * q, y + Math.sin(a) * ry * q); c.beginPath(); c.ellipse(p[0], p[1], 1.6 + r() * 1.8, 1 + r(), 0, 0, 4.2); c.stroke(); }
-    for (const [x, y, R] of YPOOLS) if (R) pool(K, x, y, R, R * .8, Q.moat, 1);
-    pool(K, HEART[0] + 2, HEART[1] + 33, 27, 15, Q.pool, 0); for (const [i, p] of POOLS.entries()) pool(K, p[0], p[1], 14 - i * 1.5, 10 - i, Q.moat, 1);
+    for (const [x, y, R] of YPOOLS) if (R) pool(K, x, y, R, R * .8, Q.spring || Q.moat, 1);
+    pool(K, HEART[0] + 2, HEART[1] + 33, 27, 15, Q.pool, 0); for (const [i, p] of POOLS.entries()) pool(K, p[0], p[1], 14 - i * 1.5, 10 - i, Q.spring || Q.moat, 1);
     { // the footpath of cracked stones
       const P = smooth([[-128, 58], [-150, 44], [-196, 40], [-226, -10], [-216, -66], [-252, -96], [-262, -108]], 0, 7); c.fillStyle = kramp(Q.old, .85); for (const p of P) { const q = kp(p[0], p[1]); c.beginPath(); c.ellipse(q[0], q[1], 3, 1.9, 0, 0, 6.3); c.fill(); c.lineWidth = K.pen * .5; c.strokeStyle = K.INK(.5); c.stroke(); } }
     // headstones of the lichyard lie just south-east of the First Keep, the crypt door at its foot
@@ -2108,45 +2177,50 @@ const FOUND = { legend: ['Legend', 'legend myth tale story'], theory: ['Reader t
 export const DETAILS = PARTS.map(p => ({ id: p.id, name: p.name, what: p.tag === 'canon' ? p.what : FOUND[p.tag][0], inside: p.site, ...placed(p), x: p.x, y: p.y, z: 40, also: p.also || [], words: (FOUND[p.tag] || [, ''])[1], text: [p.blurb, p.note].filter(Boolean).join(' '), tag: p.tag, myth: p.tag !== 'canon' && !p.always, rank: 3.2 + p.tier * .1, glyph: p.glyph || (p.icon ? 'tale' : 'keep') }));
 // Everything the map needs to show a close-up. env gives it the live view; nothing here runs unless the view changes or a painting has just been finished.
 function createCloseups(env) {
-  const { view, night, redraw, alive } = env, mini = {}, plate = {}, busy = {}; let tile = null, gen = 0, timer = 0, painting = 0;
+  const { view, night, redraw, alive } = env, mini = {}, plate = {}, busy = {}; // mini and plate hold one painting for each stop of the year
+  const at = (store, id, i) => { for (let d = 0; d < 5; d++) for (const k of [i - d, i + d]) if (store[id + k]) return store[id + k]; return null; };
+  let tile = null, gen = 0, timer = 0, painting = 0;
   const near = (x, y, slack = 1) => SITES.find(s => Math.abs(x - s.x) < s.half * s.s * slack && Math.abs(y - s.y) < s.half * s.s * .8 * slack) || null;
   const fit = s => { const [mw, mh] = env.size(), b = env.small() ? s.small : s.box; return Math.min(mw / ((b[2] - b[0]) * s.s), mh / ((b[3] - b[1]) * s.s)); };
   const home = s => { const b = env.small() ? s.small : s.box; return { x: s.x + (b[0] + b[2]) / 2 * s.s, y: s.y + (b[1] + b[3]) / 2 * s.s, z: fit(s) }; };
   const veil = z => sstep(env.top() * 1.1, env.top() * 2.4, z), miniA = z => sstep(1.5, 1.95, z), plateA = z => sstep(env.top() * 1.15, env.top() * 2.1, z);
-  const paint = async (key, store, k, bare, q = SITES.find(s => s.id === key)) => {
-    if (store[key] || busy[key + bare]) return; busy[key + bare] = 1; const b = q.sheet;
-    const cv = await paintSite(q.plan, night, b[0], b[1], b[2] - b[0], b[3] - b[1], k, () => !alive(), bare); busy[key + bare] = 0; if (cv && alive()) { store[key] = cv; redraw(); }
+  const paint = async (q, i, store, k, bare) => {
+    const key = q.id + i, id = key + '/' + bare; if (store[key] || busy[id]) return; busy[id] = 1; const b = q.sheet;
+    const cv = await paintSite(q.plan, night, b[0], b[1], b[2] - b[0], b[3] - b[1], k, () => !alive(), bare, i); busy[id] = 0; if (cv && alive()) { store[key] = cv; redraw(); }
   };
+  // the stops a close-up needs now; with the glass out, one more of the others each time round
+  const wanted = (s, store) => { const [lo, f, hi] = env.stopAt(), L = f ? [lo, hi] : [lo]; if (env.awake() && L.every(i => store[s.id + i])) { const n = [0, 1, 2, 3, 4].sort((a, b) => Math.abs(a - lo) - Math.abs(b - lo)).find(i => !store[s.id + i]); if (n !== undefined) L.push(n); } return L; };
   return {
     near, fit, home, veil, get painting() { return !!(timer || painting || Object.values(busy).some(Boolean)); },
     max: s => Math.max(fit(s) * 5, 3.2 / s.s), // as close as the pen lines still look drawn
-    mini: s => mini[s.id] ? miniA(view.z) : 0, reach: p => SITES.find(s => s.id === p.id).mark || 15,
+    mini: s => at(mini, s.id, env.stopAt()[0]) ? miniA(view.z) : 0, reach: p => SITES.find(s => s.id === p.id).mark || 15,
     // small: the castle as it stands on the map. big: the whole painting. fine: the part you are looking at, at full sharpness
-    wake() { for (const s of SITES) if (Math.hypot(view.x - s.x, view.y - s.y) * view.z < 1400) { if (view.z > 1.1) paint(s.id, mini, .24 * env.dpr() / 1.5 + .06, 1); if (view.z > 2.4) paint(s.id, plate, .62, 0); } },
+    wake() { for (const s of SITES) if (Math.hypot(view.x - s.x, view.y - s.y) * view.z < 1400) { if (view.z > 1.1) for (const i of wanted(s, mini)) paint(s, i, mini, .24 * env.dpr() / 1.5 + .06, 1); if (view.z > 2.4) for (const i of wanted(s, plate)) paint(s, i, plate, .62, 0); } },
     draw(c, s1, tx, ty) {
       const z = view.z; c.setTransform(s1, 0, 0, s1, tx, ty); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-      for (const s of SITES) { const B = s.B, w = B[2] - B[0], h = B[3] - B[1], pa = plate[s.id] ? plateA(z) : 0;
-        if (mini[s.id] && pa < 1) { const a = miniA(z); if (a > 0) { c.globalAlpha = a; c.drawImage(mini[s.id], B[0], B[1], w, h); } }
-        if (pa > 0) { c.globalAlpha = pa; c.drawImage(plate[s.id], B[0], B[1], w, h); }
-        if (tile && tile.id === s.id && pa >= 1) { c.globalAlpha = 1; c.drawImage(tile.cv, tile.x0, tile.y0, tile.w, tile.h); } }
+      const [lo, f, hi] = env.stopAt(), both = (store, s, a) => { const A = at(store, s.id, lo), P = f ? at(store, s.id, hi) : null, B = s.B; for (const [im, q] of [[A, a], [P !== A && P, a * f]]) if (im) { c.globalAlpha = q; c.drawImage(im, B[0], B[1], B[2] - B[0], B[3] - B[1]); } }; // the snow settles as one painting comes in over the other
+      for (const s of SITES) { const pa = at(plate, s.id, lo) ? plateA(z) : 0;
+        if (at(mini, s.id, lo) && pa < 1) { const a = miniA(z); if (a > 0) both(mini, s, a); }
+        if (pa > 0) both(plate, s, pa);
+        if (tile && tile.id === s.id && tile.season === env.season() && pa >= 1) { const u = f && !env.still() ? clamp((performance.now() - tile.born) / 240, 0, 1) : 1; c.globalAlpha = u; c.drawImage(tile.cv, tile.x0, tile.y0, tile.w, tile.h); if (u < 1) setTimeout(redraw, 0); } }
       c.globalAlpha = 1;
     },
     // once the view has settled, the window is painted again at the size it is really seen
     sharpen(s) {
-      if (!s || !plate[s.id] || timer || plateA(view.z) < 1) return; const [mw, mh] = env.size(), dpr = env.dpr(), k = Math.min(view.z * s.s * dpr, 5), hw = mw / 2 / view.z, hh = mh / 2 / view.z, B = s.B;
-      const x0 = Math.max(B[0], view.x - hw), y0 = Math.max(B[1], view.y - hh), x1 = Math.min(B[2], view.x + hw), y1 = Math.min(B[3], view.y + hh); if (x1 <= x0 || y1 <= y0) return;
-      if (tile && tile.id === s.id && tile.k >= k * .9 && tile.k < k * 2.2 && tile.x0 <= x0 + .01 && tile.y0 <= y0 + .01 && tile.x0 + tile.w >= x1 - .01 && tile.y0 + tile.h >= y1 - .01) return; if (painting) { gen++; return; }
-      timer = setTimeout(async () => { timer = 0; const g = ++gen; painting = 1; const mx = hw * .12, my = hh * .12, a = Math.max(B[0], x0 - mx), b = Math.max(B[1], y0 - my), w = Math.min(B[2], x1 + mx) - a, h = Math.min(B[3], y1 + my) - b;
-        const cv = await paintSite(s.plan, night, (a - s.x) / s.s, (b - s.y) / s.s, w / s.s, h / s.s, k, () => g !== gen || !alive(), 0); painting = 0;
-        if (cv && g === gen && alive()) tile = { id: s.id, cv, x0: a, y0: b, w, h, k }; redraw(); }, 160);
+      if (!s || !plate[s.id + env.stopAt()[0]] || timer || plateA(view.z) < 1) return; const A = env.seen(), dpr = env.dpr(), k = Math.min(view.z * s.s * dpr, 5), hw = (A[2] - A[0]) / 2, hh = (A[3] - A[1]) / 2, B = s.B;
+      const x0 = Math.max(B[0], A[0]), y0 = Math.max(B[1], A[1]), x1 = Math.min(B[2], A[2]), y1 = Math.min(B[3], A[3]); if (x1 <= x0 || y1 <= y0) return;
+      if (tile && tile.id === s.id && tile.season === env.season() && tile.k >= k * .9 && tile.k < k * 2.2 && tile.x0 <= x0 + .01 && tile.y0 <= y0 + .01 && tile.x0 + tile.w >= x1 - .01 && tile.y0 + tile.h >= y1 - .01) return; if (painting) { gen++; return; }
+      timer = setTimeout(async () => { timer = 0; const g = ++gen; painting = 1; const mx = hw * .12, my = hh * .12, a = Math.max(B[0], x0 - mx), b = Math.max(B[1], y0 - my), w = Math.min(B[2], x1 + mx) - a, h = Math.min(B[3], y1 + my) - b, season = env.season();
+        const cv = await paintSite(s.plan, night, (a - s.x) / s.s, (b - s.y) / s.s, w / s.s, h / s.s, k, () => g !== gen || !alive() || env.turning(), 0, season); painting = 0;
+        if (cv && g === gen && alive()) tile = { id: s.id, season, born: performance.now(), cv, x0: a, y0: b, w, h, k }; redraw(); }, 160);
     },
     drop() { gen++; tile = null; clearTimeout(timer); timer = 0; },
   };
 }
 // a small painted view of one part, for its note in the margin
-async function paintPart(cv, p, css, dpr, night) {
+async function paintPart(cv, p, css, dpr, night, season = SEASON_NOW) {
   const s = SITES.find(q => q.id === p.site), W = cv.width = cv.height = Math.round(css * dpr), half = clamp(p.r * 1.35, 34, 80), q = kp(p.at[0], p.at[1], p.at[2]); cv.part = p.id;
-  const im = await paintSite(s.plan, night, q[0] - half, q[1] - half, half * 2, half * 2, W / (half * 2), () => cv.part !== p.id, 0); if (!im || cv.part !== p.id) return;
+  const im = await paintSite(s.plan, night, q[0] - half, q[1] - half, half * 2, half * 2, W / (half * 2), () => cv.part !== p.id, 0, season); if (!im || cv.part !== p.id) return;
   const c = cv.getContext('2d'), T = noiseTile(9), m = document.createElement('canvas'); m.width = m.height = W; const g = m.getContext('2d'), I = g.createImageData(W, W), sd = p.id.length * 7;
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const u = x / W * 2 - 1, v = y / W * 2 - 1, d = Math.hypot(u, v * 1.06) + (nsm(T, x / W * 60 + sd, y / W * 60) - .5) * .4; I.data[(y * W + x) * 4 + 3] = (1 - sstep(.86, .9, d)) * 255; }
   g.putImageData(I, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, W); c.drawImage(im, 0, 0, W, W); c.globalCompositeOperation = 'destination-in'; c.drawImage(m, 0, 0); c.globalCompositeOperation = 'source-over';
@@ -2186,6 +2260,87 @@ function drawWays(c, px, ink, paper) {
     const n = P.length, tip = (a, b) => { const t = Math.atan2(b[1] - a[1], b[0] - a[0]); c.beginPath(); for (const d of [2.6, -2.6]) { c.moveTo(b[0], b[1]); c.lineTo(b[0] + Math.cos(t + d) * 8.5 * px, b[1] + Math.sin(t + d) * 8.5 * px); } c.lineWidth = 2.6 * px; c.stroke(); };
     if (w.shut) { const [x, y] = P[n - 1], d = 4.6 * px; c.beginPath(); c.moveTo(x - d, y - d); c.lineTo(x + d, y + d); c.moveTo(x + d, y - d); c.lineTo(x - d, y + d); c.lineWidth = 2.6 * px; c.stroke(); } else tip(P[n - 2], P[n - 1]); }
 }
+// ---------- the glass: a tall painted thermometer on the map. The hand draws its spirit down, and winter comes ----------
+// The five stops of the year. The names are the only words for them: no season numbers from the show.
+export const SEASONS = [
+  { name: 'The long summer', say: 'Green at Winterfell. Snow lies only beyond the Wall.' },
+  { name: 'Autumn', say: 'The first snows settle on the North.' },
+  { name: 'Snow on Winterfell', say: 'The North is white. The woods of the south turn.' },
+  { name: 'Winter has come', say: "Light snow falls on King's Landing." },
+  { name: 'A cruel winter', say: 'The Blackwater freezes hard, as it did in the year 281.' },
+];
+Object.assign(PIC, {
+  dSun: { f: ['M12 7.2A4.8 4.8 0 1 0 12.01 7.2Z'], s: ['M12 1.6V4.2M12 19.8V22.4M1.6 12H4.2M19.8 12H22.4M4.6 4.6L6.4 6.4M17.6 17.6L19.4 19.4M19.4 4.6L17.6 6.4M6.4 17.6L4.6 19.4'] },
+  dLeaf: { f: ['M20.6 2.8C15.6 2.4 13.8 4.4 13.4 6.2C11.2 5.2 8.8 6.2 9 8.8C6.4 8.4 4.8 10.4 6 12.8C3.8 13.6 3.6 16.6 5.8 18.2C7.4 20.4 10.4 20.2 11.2 18C13.6 19.2 15.6 17.6 15.2 15C17.8 15.2 18.8 12.8 17.8 10.6C19.6 10.2 21 7.6 20.6 2.8Z'], s: ['M2.2 21.8L7 17'] },
+  dKeep: { f: ['M5.4 21.6V11.4H7.6V9.6H10V11.4H14V9.6H16.4V11.4H18.6V21.6H13.8V17.8C13.8 15.4 10.2 15.4 10.2 17.8V21.6Z'], s: ['M12 1.6V7.2M9.5 3L14.5 5.8M14.5 3L9.5 5.8M2.4 6.2V9M1.2 7.6H3.6M21.6 6.2V9M20.4 7.6H22.8'] },
+  dRaven: { f: ['M1.4 8.8C5.2 6.4 8.6 6.8 11 9.4C12.4 5.6 15.8 2.8 21.4 2.2C20.8 5 19.8 6.6 18.2 8C19.4 8 20.2 8 21.2 7.8C19.8 10.4 17.8 11.8 15.6 12.4C17.4 13.4 19.4 15.2 22.4 16.2C19.4 18 15.6 17.6 12.8 15.8C10 16.4 7.4 15 6.2 12.4C5.4 10.8 3.8 9.6 1.4 8.8Z'] },
+  dIce: { f: ['M1.6 3.4H22.4L21 7.2L19.6 14.6L18 7.8L15.8 7.6L14.2 12.4L13 7.8L11.8 21.8L10 8L8.2 7.6L6.8 16.8L5.2 8L3.4 7.4Z'] },
+});
+const DIAL_PIC = ['dSun', 'dLeaf', 'dKeep', 'dRaven', 'dIce'];
+export const SEASON_PICS = DIAL_PIC.map(k => ({ f: (PIC[k].f || []).join(''), s: (PIC[k].s || []).join('') }));
+// this old type's figure one is a small capital I, so eleven reads as a Roman two: in paint, ones are set with its tall l, as printers did
+const ones = t => t.replace(/1/g, 'l');
+export const degrees = t => { const v = Math.round(t); return (v < 0 ? '\u2013' + -v : v) + '\u00b0'; };
+const tempInk = (t, night) => t > .5 ? (night ? '#e0a070' : '#8f4a1c') : (night ? '#9fd0e6' : '#1a5675');
+// a temperature as a sign painter would letter it: the number, then a small raised ring. al: -1 left, 0 middle of the number, 1 right
+export function paintDegrees(c, t, x, y, size, night, al = 0, col) {
+  const v = Math.round(t), sg = v < 0 ? '\u2013' : '', nu = ones(String(Math.abs(v))); c.save(); c.font = `${size}px "IM Fell English", serif`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; const a = sg ? c.measureText(sg).width * .92 : 0, b = c.measureText(nu).width, r = size * .072, gap = size * .1, all = a + b + gap + r * 2, x0 = al < 0 ? x : al > 0 ? x - all : x - a * .62 - b / 2;
+  c.fillStyle = c.strokeStyle = col || tempInk(t, night); if (sg) c.fillText(sg, x0, y); c.fillText(nu, x0 + a, y); c.lineWidth = Math.max(1, size * .034); c.beginPath(); c.ellipse(x0 + a + b + gap + r, y - size * .5, r, r * 1.12, .2, 0, 7); c.stroke(); c.restore(); return all;
+}
+// The glass is marked in Winterfell's degrees, so each stop sits where its cold is.
+const GLASS_T = [15, -23], WFX = 448, WFY = 568;
+export const homeDegrees = w => tempAt(WFX, WFY, w);
+const glassGeo = (W, H) => { const k = clamp(Math.min(W / 132, H / 330), .5, 1.1), bulb = H - 94 * k; return { k, x: W * .5 - 2 * k, y0: 34 * k, y1: bulb - 34 * k, bulb, R: 12.5 * k }; };
+export const glassY = (w, W, H) => { const g = glassGeo(W, H); return g.y0 + (GLASS_T[0] - homeDegrees(w)) / (GLASS_T[0] - GLASS_T[1]) * (g.y1 - g.y0); };
+export function glassAt(y, W, H) { let a = 0, b = 4; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; glassY(m, W, H) < y ? a = m : b = m; } return (a + b) / 2; } // which season has its spirit at this height
+const glassPath = (c, g, top, r = 1) => { const R = g.R * r, B = 24 * g.k * (r === 1 ? 1 : r * .86), a = Math.asin(Math.min(1, R / B)); c.beginPath(); c.moveTo(g.x - R, top + R); c.quadraticCurveTo(g.x - R, top, g.x, top); c.quadraticCurveTo(g.x + R, top, g.x + R, top + R); c.lineTo(g.x + R, g.bulb - Math.cos(a) * B); c.arc(g.x, g.bulb, B, a - Math.PI / 2, Math.PI * 1.5 - a); c.closePath(); };
+let glassWash = null; // the glass itself, washed in the colours of the year, painted once for a size
+function washedGlass(W, H, dpr, night) {
+  const key = [W, H, dpr, night].join(); if (glassWash && glassWash.key === key) return glassWash.cv; const cv = document.createElement('canvas'), w = cv.width = Math.round(W * dpr), h = cv.height = Math.round(H * dpr), c = cv.getContext('2d'), g = glassGeo(W, H), I = c.createImageData(w, h), D = I.data, T = noiseTile(17), T2 = noiseTile(23), st = [0, 1, 2, 3, 4].map(i => glassY(i, W, H)), C = ['#93b14b', '#c8823a', '#c9b7b4', '#a9c9de', '#33628c'].map(hex);
+  for (let j = 0; j < h; j++) { const y = j / dpr; let i = 0; while (i < 3 && y > st[i + 1]) i++; for (let x0 = 0; x0 < w; x0++) { const x = x0 / dpr; if (Math.abs(x - g.x) > 30 * g.k) continue; const n = nsm(T, x * .4, y * .22) - .5, t = sstep(0, 1, clamp((y + n * 26 - st[i]) / (st[i + 1] - st[i]), 0, 1)), m = (1 + (nsm(T2, x * 1.9, y * 1.9) - .5) * .22) * (night ? .72 : 1), o = (j * w + x0) * 4; for (let k = 0; k < 3; k++) D[o + k] = clamp(mix(C[i][k], C[i + 1][k], t) * m, 0, 1) * 255; D[o + 3] = (night ? 150 : 116) + n * 60; } }
+  c.putImageData(I, 0, 0); c.globalCompositeOperation = 'destination-in'; c.setTransform(dpr, 0, 0, dpr, 0, 0); glassPath(c, g, g.y0 - 24 * g.k); c.fill(); glassWash = { key, cv }; return cv;
+}
+// w: the season, 0 to 4. H is the whole height, with the bulb, the degrees and the name of the place under it
+export function paintGlass(cv, W, H, dpr, w, night) {
+  const g = glassGeo(W, H), c = cv.getContext('2d'), ink = night ? '#e9e6dc' : '#26313a', soft = night ? '#b4bcc0' : '#4f5a63', red = night ? '#c9604c' : '#a23327', t = homeDegrees(w), y = glassY(w, W, H), k = g.k, on = Math.round(w), near = Math.abs(w - on) < .2; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.drawImage(washedGlass(W, H, dpr, night), 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.lineCap = c.lineJoin = 'round'; const Y = v => g.y0 + (GLASS_T[0] - v) / (GLASS_T[0] - GLASS_T[1]) * (g.y1 - g.y0);
+  // the spirit, with a dry-brush edge and a glint
+  const r = g.R * .56, B = 17.5 * k; c.fillStyle = red; c.beginPath(); c.moveTo(g.x - r, y); c.quadraticCurveTo(g.x, y + 3.4 * k, g.x + r, y); for (let q = y; q < g.bulb; q += 9) c.lineTo(g.x + r + Math.sin(q * .31) * .5, q); c.lineTo(g.x + r, g.bulb); c.lineTo(g.x - r, g.bulb); for (let q = g.bulb; q > y; q -= 9) c.lineTo(g.x - r + Math.sin(q * .27 + 2) * .5, q); c.closePath(); c.fill(); c.beginPath(); for (let i = 0; i <= 30; i++) { const a = i / 30 * 6.2832, q = B * (1 + .025 * Math.sin(a * 3 + 1)); c.lineTo(g.x + Math.cos(a) * q, g.bulb + Math.sin(a) * q); } c.fill();
+  c.globalAlpha = .4; c.fillStyle = '#f8f6f1'; c.beginPath(); c.ellipse(g.x - 6.5 * k, g.bulb - 5.5 * k, 3 * k, 5.4 * k, .6, 0, 7); c.fill(); c.globalAlpha = .3; c.fillRect(g.x - r * .55, y + 8, 1.6 * k, Math.max(0, g.bulb - y - 34 * k)); c.globalAlpha = 1;
+  c.strokeStyle = ink; c.lineWidth = 1.7; glassPath(c, g, g.y0 - 24 * k); c.stroke(); c.globalAlpha = .35; c.lineWidth = 1; c.beginPath(); c.moveTo(g.x + g.R - 3.4, g.y0 - 8 * k); c.lineTo(g.x + g.R - 3.4, g.y1); c.stroke(); c.globalAlpha = 1;
+  // the degrees on the left
+  for (let v = GLASS_T[0]; v >= GLASS_T[1]; v--) { const big = v % 5 === 0; c.globalAlpha = big ? .85 : .45; c.lineWidth = big ? 1.3 : .8; c.beginPath(); c.moveTo(g.x - g.R - 4, Y(v)); c.lineTo(g.x - g.R - (big ? 11 : 7.5) * Math.max(.9, k), Y(v)); c.stroke(); } c.globalAlpha = 1; for (const v of [10, 0, -10, -20]) { paintDegrees(c, v, g.x - g.R - 15 * Math.max(.9, k), Y(v) + 4.5, 15.5, night, 1, soft); }
+  // the five stops on the right
+  DIAL_PIC.forEach((p, i) => { const yy = glassY(i, W, H), me = near && i === on; c.strokeStyle = me ? red : soft; c.globalAlpha = me ? 1 : .6; c.lineWidth = me ? 2.2 : 1; c.beginPath(); c.moveTo(g.x + g.R + 4, yy); c.lineTo(g.x + g.R + 13 * k, yy); c.stroke(); c.globalAlpha = 1; drawPic(c, p, g.x + g.R + 28 * k, yy, (me ? 12.5 : 11) * Math.max(.9, k), me ? red : ink, null); });
+  // where to hold it: a ring drawn round the top of the spirit
+  for (const [lw, col] of [[5, night ? 'rgba(27,34,39,.85)' : 'rgba(246,243,235,.92)'], [2.2, night ? '#e39a86' : red]]) { c.lineWidth = lw; c.strokeStyle = col; c.beginPath(); for (let i = 0; i <= 44; i++) { const q = i / 44 * 6.75 - .4, rr = 16.5 * Math.max(.95, k) + Math.sin(q * 2.3) * .8 + i * .03; c.lineTo(g.x + Math.cos(q) * rr, y + Math.sin(q) * rr); } c.stroke(); }
+  paintDegrees(c, t, g.x, H - 31 * k, 38 * k, night, 0); c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.font = `${17 * Math.max(.92, k)}px "IM Fell English SC", serif`; c.fillText('Winterfell', g.x, H - 6 * k);
+}
+// the mark it leaves on the map when it is put away: a little glass and the degrees at Winterfell
+export function paintGlassMark(cv, W, H, dpr, w, night) {
+  const c = cv.getContext('2d'), ink = night ? '#e9e6dc' : '#26313a', red = night ? '#c9604c' : '#a23327', x = W / 2, y0 = 9, yb = H - 29, u = clamp((homeDegrees(w) + 18) / 29, 0, 1); if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(x - 4, yb - 5.6); c.lineTo(x - 4, y0 + 4); c.quadraticCurveTo(x, y0 - 3, x + 4, y0 + 4); c.lineTo(x + 4, yb - 5.6); c.arc(x, yb, 7, -.95, Math.PI + .95); c.closePath(); c.strokeStyle = ink; c.lineWidth = 1.6; c.stroke(); c.fillStyle = red; c.beginPath(); c.arc(x, yb, 4.3, 0, 7); c.fill(); c.strokeStyle = red; c.lineWidth = 3; c.beginPath(); c.moveTo(x, yb); c.lineTo(x, mix(yb - 9, y0 + 5, u)); c.stroke();
+  c.strokeStyle = ink; c.lineWidth = 1.1; c.globalAlpha = .7; for (let i = 0; i < 4; i++) { const q = y0 + 6 + i * (yb - y0 - 16) / 3; c.beginPath(); c.moveTo(x + 7.5, q); c.lineTo(x + (i % 2 ? 10.5 : 12.5), q); c.stroke(); } c.globalAlpha = 1; paintDegrees(c, homeDegrees(w), x, H - 8, 17, night, 0);
+}
+// What the five stops and the degrees rest on, for the page's own note
+export const COLD = {
+  lead: 'No book and no episode ever gives a temperature. Every figure here is an estimate for a typical day.',
+  why: [
+    'On TV Winterfell is green when the story opens. In the books a light snow can fall on the North even in summer.',
+    'A white raven brings the news, in A Clash of Kings and on TV. Where the first snow lies is a guess.',
+    "A snowstorm traps Stannis's army on its way to Winterfell, in A Dance with Dragons and in the TV episode The Gift.",
+    "Snow falls on King's Landing at the end of A Dance with Dragons, and on TV at the end of The Dragon and the Wolf.",
+    "The World of Ice and Fire tells of the year 281, when it snowed on King's Landing for most of a fortnight and the Blackwater froze.",
+  ],
+  how: "Climate scientists in Bristol put the Seven Kingdoms into a weather model. It gives the Wall a winter close to Lapland's, and the North follows that here. The model keeps King's Landing at about 15\u00b0C even in winter. The books and the show have snow there, so on this map the south is colder.",
+  src: [
+    { t: 'A Wiki of Ice and Fire: Seasons', u: 'https://awoiaf.westeros.org/index.php/Seasons' },
+    { t: 'A Wiki of Ice and Fire: Blackwater Rush, frozen in 281', u: 'https://awoiaf.westeros.org/index.php/Blackwater_Rush' },
+    { t: 'University of Bristol: the climate of Westeros', u: 'https://www.bristol.ac.uk/news/2017/december/climate-game-of-thrones-.html' },
+    { t: 'Wikipedia: The Gift, the snowstorm', u: 'https://en.wikipedia.org/wiki/The_Gift_(Game_of_Thrones)' },
+    { t: "Wikipedia: The Dragon and the Wolf, snow on King's Landing", u: 'https://en.wikipedia.org/wiki/The_Dragon_and_the_Wolf' },
+  ],
+};
 // ---------- paper: the map is painted straight onto the sheet, so every edge is a brush edge ----------
 function edgeStrip(len, depth, seed, dpr, tint) { // erase = bare paper showing through, line = pigment pooled where the wash stopped
   const W = Math.round(len * dpr), H = Math.round(depth * dpr), er = document.createElement('canvas'), ln = document.createElement('canvas'); er.width = ln.width = W; er.height = ln.height = H;
@@ -2202,11 +2357,12 @@ export function paperEdge(len = 1400, depth = 22, seed = 5) {
   const s = edgeStrip(len, depth, seed, 1, [0, 0, 0]), c = document.createElement('canvas'); c.width = len; c.height = depth; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, len, depth); g.globalCompositeOperation = 'destination-out'; g.drawImage(s.er, 0, 0, len, depth); return c.toDataURL();
 }
 // Cold-press paper for the page background.
-export function paperTile(size = 420, night = false) {
+export const paperTile = (size = 420, night = false) => paperSheet(size, night).toDataURL();
+function paperSheet(size, night) {
   const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), I = g.createImageData(size, size), T = noiseTile(63), base = night ? [27, 34, 39] : [246, 243, 235], q = 256 / size, r = rng(8), R = new Float32Array(size * size).map(() => r()), at = (x, y) => R[((y + size) % size) * size + (x + size) % size];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { let a = 0, b = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { a += at(x + i, y + j); b += at(x + i + 1, y + j + 1); } // tooth, lit from one side
     const v = (a - b) * 1.5 + (a / 9 - .5) * 6 + (nsm(T, x * q, y * q) - .5) * 5, o = (y * size + x) * 4; for (let k = 0; k < 3; k++) I.data[o + k] = base[k] + v; I.data[o + 3] = 255; }
-  g.putImageData(I, 0, 0); return c.toDataURL();
+  g.putImageData(I, 0, 0); return c;
 }
 // A word painted with the map's own pigments, for the title.
 export function washWord(cv, text, cssW, cssH, dpr, night) {
@@ -2226,18 +2382,28 @@ const small = (cv, len, depth) => { const c = document.createElement('canvas'); 
 // ---------- map instance ----------
 export function createAtlas(container, opts = {}) {
   const st = STYLES[opts.style] || STYLES.watercolor, WC = st.id === 3;
+  // where the year stands: 0 the long summer, 4 a cruel winter. turnTo is where it is turning to, and awake says the glass is out, so the other seasons are worth painting
+  let season = clamp(opts.season ?? SEASON_NOW, 0, 4), turnTo = season, awake = false, held = false, lightTimer = 0, rounds = 0;
+  const stopAt = () => { const lo = Math.min(4, Math.floor(season + 1e-6)), f = season - lo; return f < .002 ? [lo, 0, lo] : [lo, f, lo + 1]; };
   let mode = opts.mode === 'political' ? 'political' : 'terrain', pol = 0;
   // five sheets, bottom to top: the painting, the ink, the mist (half size, stretched to fit), a journey's line, the names
   const mk = () => document.createElement('canvas'), bc = mk(), ink = mk(), mist = mk(), fx = mk(), ov = mk(), sheets = [bc, ink, mist, fx, ov];
+  // Where the page asks for it (a phone), the map runs under everything, right to the edges of the screen. The paper round it is then a frame of strips laid on top:
+  // the page can fade it out and back in without a stroke of the map being painted again. bare: the page has cleared everything away
+  const rim = opts.bleed ? document.createElement('div') : null, strips = []; let bleed = false, bare = false, give = [0, 0, 0, 0], frameKey = '', paperC = null;
+  if (rim) { rim.className = 'tn-frame'; rim.setAttribute('aria-hidden', 'true'); container.appendChild(rim); for (let i = 0; i < 8; i++) { const c = mk(); c.style.opacity = i < 4 ? '0' : '1'; rim.appendChild(c); strips.push(c); } } // four lines of pigment, then four strips of paper over them
   for (const c of sheets) { c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; container.appendChild(c); }
   ov.style.touchAction = 'none'; ov.style.cursor = 'grab'; ov.style.outline = 'none'; ov.tabIndex = 0; ov.setAttribute('role', 'application'); ov.setAttribute('aria-label', 'Map of Westeros. Arrow keys move it, plus and minus zoom, zero shows all of it.');
   const bctx = bc.getContext('2d'), ictx = ink.getContext('2d'), mctx = mist.getContext('2d'), ctx = fx.getContext('2d'), lctx = ov.getContext('2d');
   let S = null, alive = true, raf = 0, ready = false, fontsOk = false, cw = 0, ch = 0, dpr = 1, fitZ = 1, lastT = 0, anchor = null, sel = null, hov = null, marks = [], tags = [], letters = [];
-  let needOv = true, labDirty = true, drew = {}, mistAt = 0, mistTimer = 0, far = null, farKey = '', bakeK = 0, tile = null, tileGen = 0, tileTimer = 0, painting = 0, polTimer = 0, edges = null, revealT = 0, vel = null, lastZ = 0;
-  const bakes = { t: null, p: null }, baking = { t: false, p: false }, state = new Map();
+  let needOv = true, labDirty = true, drew = {}, mistAt = 0, mistTimer = 0, bakeK = 0, tileGen = 0, tileTimer = 0, painting = 0, polTimer = 0, edges = null, revealT = 0, vel = null, lastZ = 0;
+  // coats: the whole sheet painted once for each of the five stops, land (t) and realms (p). tiles: the part in view, painted sharp, by the season it was painted for. fars: the ink as seen from far off
+  const coats = { t: [], p: [] }, coating = new Set(), tiles = { t: new Map(), p: new Map() }, fars = new Map(), state = new Map();
+  const coat = (which, i) => { const L = coats[which]; if (L[i]) return L[i]; for (let d = 1; d < 5; d++) { if (L[i - d]) return L[i - d]; if (L[i + d]) return L[i + d]; } return null; };
+  const bakes = { get t() { return coat('t', Math.round(season)); }, get p() { return coat('p', Math.round(season)); } };
   let M = [0, 0, 0, 0], mw = 1, mh = 1, mcx = 0, mcy = 0;
   const view = { x: (BND.x0 + BND.x1) / 2, y: (BND.y0 + BND.y1) / 2, z: 1 }, tgt = { ...view };
-  const layers = { roads: true, labels: true, weather: opts.weatherLayer !== false, myth: true, hide: { show: true } };
+  const layers = { roads: true, labels: true, temps: !!opts.temps, weather: opts.weatherLayer !== false, myth: true, hide: { show: true } };
   // the lore layer: legends, theories, fan-map and show-only tales; each kind can be hidden on its own
   const mythOff = o => (o.myth || (o.kind === 'lore' && o.tag && o.tag !== 'canon')) && (!layers.myth || !!layers.hide[o.tag]);
   const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -2246,19 +2412,32 @@ export function createAtlas(container, opts = {}) {
   if (mq && mq.addEventListener) mq.addEventListener('change', () => request());
   const puffs = []; { const r = rng(5); for (let i = 0; i < 46; i++) puffs.push({ x0: r() * 1700, y: -720 + r() * 1080, rr: 50 + r() * 90, sp: 4 + r() * 8, a: .1 + r() * .17 }); }
   const X = x => (x - view.x) * view.z + mcx, Y = y => (y - view.y) * view.z + mcy;
-  // the painted area on screen: the window inside its margins, or the sheet itself when it is smaller than the window
-  const rect = () => [Math.max(M[3], X(BND.x0)), Math.max(M[0], Y(BND.y0)), Math.min(cw - M[1], X(BND.x1)), Math.min(ch - M[2], Y(BND.y1))];
+  // clear: the window inside its margins, where nothing of the page lies. win: the part of the window the map is painted in
+  const clear = () => [M[3], M[0], cw - M[1], ch - M[2]], win = () => bleed ? [0, 0, cw, ch] : clear(), edgeD = () => cw <= 760 ? 16 : 34;
+  const onSheet = w => [Math.max(w[0], X(BND.x0)), Math.max(w[1], Y(BND.y0)), Math.min(w[2], X(BND.x1)), Math.min(w[3], Y(BND.y1))];
+  // the painted area on screen: that window, or the sheet itself when it is smaller. Where the map runs to the screen's edges, its own brush edge lies outside them until the sheet ends
+  const rect = () => { const w = win(), o = bleed ? edgeD() + 8 : 0; return onSheet([w[0] - o, w[1] - o, w[2] + o, w[3] + o]); };
+  // the same window in map units, and the part of it that names may use
+  const seen = () => { const w = win(), z = view.z; return [view.x + (w[0] - mcx) / z, view.y + (w[1] - mcy) / z, view.x + (w[2] - mcx) / z, view.y + (w[3] - mcy) / z]; }, free = () => onSheet(bare ? win() : clear());
 
+  // give: how far from the screen's edges the sheet may end, in pixels. A flight ends inside the page's margins, so nothing it goes to lies under them
   function clampV(v) {
-    const hw = mw / 2 / v.z, hh = mh / 2 / v.z;
-    if (site && v.z > top()) { const B = site.B, loose = 1.2 * (1 - sstep(Math.log(top()), Math.log(CU.fit(site) * .8), Math.log(v.z))), lim = (a, b, h, q) => { const r = Math.max(0, (b - a) / 2 - h) + h * loose; return clamp(q, (a + b) / 2 - r, (a + b) / 2 + r); }; v.x = lim(B[0], B[2], hw, v.x); v.y = lim(B[1], B[3], hh, v.y); return; }
-    v.x = BND.x1 - BND.x0 < hw * 2 ? (BND.x0 + BND.x1) / 2 : clamp(v.x, BND.x0 + hw, BND.x1 - hw);
-    v.y = BND.y1 - BND.y0 < hh * 2 ? (BND.y0 + BND.y1) / 2 : clamp(v.y, BND.y0 + hh, BND.y1 - hh);
+    const ins = site && v.z > top(), B = ins ? site.B : [BND.x0, BND.y0, BND.x1, BND.y1], g = bleed ? give : M, loose = ins ? 1.2 * (1 - sstep(Math.log(top()), Math.log(CU.fit(site) * .8), Math.log(v.z))) : 0;
+    const lim = (a, b, c, p, q, at) => { const lo = a + (c - p) / v.z, hi = b - (q - c) / v.z, r = Math.max(0, (hi - lo) / 2) + (q - p) / 2 / v.z * loose; return clamp(at, (lo + hi) / 2 - r, (lo + hi) / 2 + r); };
+    v.x = lim(B[0], B[2], mcx, g[3], cw - g[1], v.x); v.y = lim(B[1], B[3], mcy, g[0], ch - g[2], v.y);
   }
+  // a hand takes that paper back as the map moves over it, and never by a jump
+  function reclaim() { if (!bleed) return; const B = site && view.z > top() ? site.B : [BND.x0, BND.y0, BND.x1, BND.y1], over = [Y(B[1]), cw - X(B[2]), ch - Y(B[3]), X(B[0])]; give = give.map((g, i) => Math.min(g, Math.max(0, over[i]))); }
+  // once everything is cleared away the map glides the rest of the way into the space, so no bare paper is left where the page was. The hand on it keeps its hold
+  function fill(dt) {
+    if (!bleed || !bare || fly || !give.some(g => g > 0)) return false; reclaim(); if (!give.some(g => g > 0)) return false; const k = still() ? 0 : Math.exp(-dt / 120), { x, y } = view; give = give.map(g => g * k < .5 ? 0 : g * k); clampV(view);
+    tgt.x = view.x; tgt.y = view.y; if (drag) { drag.x += view.x - x; drag.y += view.y - y; } return true;
+  }
+  const byHand = () => { reclaim(); opts.onHand && opts.onHand(); };
   // close-ups: past the map's own limit you can only go on where a place has been painted in full
   const top = () => Math.max(MAXZ, fitZ * 6), zMin = () => fitZ, zMax = () => site ? CU.max(site) : top();
   let site = null, openSite = null, settleT = 0, zoomDir = 1;
-  const CU = createCloseups({ view, night: !WC, top, dpr: () => dpr, size: () => [mw, mh], small: () => cw <= 760, alive: () => alive, redraw: () => redraw(false) }), veil = () => site ? CU.veil(view.z) : 0;
+  const CU = createCloseups({ season: () => season, stopAt, turning: () => season !== turnTo, awake: () => awake, still: () => still(), view, night: !WC, top, dpr: () => dpr, size: () => [mw, mh], seen: () => seen(), small: () => cw <= 760, alive: () => alive, redraw: () => redraw(false) }), veil = () => site ? CU.veil(view.z) : 0;
   const reach = (z, x, y) => { if (!site && z > top()) site = CU.near(x, y, 1.15); zoomDir = z > tgt.z ? 1 : -1; clearTimeout(settleT); settleT = 0; };
   const enter = (s, b) => { site = s; startFly(b || CU.home(s)); }, leave = () => { if (site) startFly({ x: site.x, y: site.y, z: Math.min(top(), 3) }); };
   // a zoom that stops halfway in or out goes the rest of the way by itself
@@ -2266,14 +2445,14 @@ export function createAtlas(container, opts = {}) {
   const boxView = b => { const z = clamp(Math.min(mw / (b[2] - b[0]), mh / (b[3] - b[1])), zMin(), top()); return { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, z }; };
   function resize() {
     const w = container.clientWidth, h = container.clientHeight; if (!w || !h) return;
-    dpr = Math.min(2, window.devicePixelRatio || 1); const first = !cw; cw = w; ch = h; M = opts.margin ? opts.margin(w, h) : [0, 0, 0, 0];
+    dpr = Math.min(2, window.devicePixelRatio || 1); const first = !cw; cw = w; ch = h; M = opts.margin ? opts.margin(w, h) : [0, 0, 0, 0]; bleed = !!rim && opts.bleed(w, h); give = [...M];
     mw = Math.max(60, w - M[1] - M[3]); mh = Math.max(60, h - M[0] - M[2]); mcx = M[3] + mw / 2; mcy = M[0] + mh / 2;
     for (const c of [bc, ink, fx, ov]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); } mist.width = Math.ceil(w * MIST_K); mist.height = Math.ceil(h * MIST_K); drew = {}; // sizing a sheet wipes it
-    fitZ = Math.min(mw / (BND.x1 - BND.x0), mh / (BND.y1 - BND.y0)); if (w <= 760) fitZ = Math.max(fitZ, mw / 1500);
+    fitZ = Math.min(mw / (BND.x1 - BND.x0), mh / (BND.y1 - BND.y0)); if (w <= 760) fitZ = Math.max(fitZ, mw / 1500, bleed ? h / (BND.y1 - BND.y0) : 0); // on a phone the whole map still fills the screen
     if (!bakeK) bakeK = clamp(fitZ * dpr * 1.3, .5, .85);
     edges = null;
     if (first) { Object.assign(view, opts.home ? boxView(opts.home) : { z: fitZ }); Object.assign(tgt, view); } else { view.z = clamp(view.z, zMin(), zMax()); tgt.z = clamp(tgt.z, zMin(), zMax()); }
-    clampV(view); clampV(tgt); redraw(true); if (S && !bakes.t) bake('t');
+    clampV(view); clampV(tgt); if (rim) paintFrame(); redraw(true); if (S && !bakes.t) bake('t', Math.round(season));
   }
   // the opening view slides a little, whatever the screen size, until no place sits half under the pole plate or the buttons
   // and, on a phone, until the names beside them have room too
@@ -2295,52 +2474,86 @@ export function createAtlas(container, opts = {}) {
   const same = (k, v) => { const o = drew[k]; if (o && o.length === v.length && v.every((q, i) => q === o[i])) return true; drew[k] = v; return false; };
 
   // a quick rough coat first, so the map is up at once; then the window is painted properly; then the rest of the sheet
-  async function bake(which) {
-    if (baking[which] || !S || !bakeK || (bakes[which] && bakes[which].full)) return;
-    baking[which] = true;
-    const paint = k => paintRegion(S, st, which === 'p', BND.x0, BND.y0, BND.x1 - BND.x0, BND.y1 - BND.y0, k, () => !alive);
-    const rough = await paint(.26); if (!alive) return; bakes[which] = { cv: rough }; redraw(false);
-    while (alive && (tileTimer || painting)) await new Promise(r => setTimeout(r, 60));
-    const full = await paint(bakeK); baking[which] = false; if (!full || !alive) return; bakes[which] = { cv: full, full: 1 }; redraw(false);
-    if (which === 't' && !opts.lazyPol) polTimer = setTimeout(() => bake('p'), 3000);
+  // light: only the rough coat, painted ahead for the other seasons so the glass can be turned at once
+  async function bake(which, i, light) {
+    const id = which + i, old = coats[which][i]; if (coating.has(id) || !S || !bakeK || (old && (old.full || light))) return;
+    coating.add(id); const first = which === 't' && !coats.t.length, k = i === SEASON_NOW || cw > 760 ? bakeK : Math.min(bakeK, .55);
+    const paint = q => paintRegion(S, st, which === 'p', BND.x0, BND.y0, BND.x1 - BND.x0, BND.y1 - BND.y0, q, () => !alive, i), seen = () => { const [lo, , hi] = stopAt(); return which === (pol > .5 || mode === 'political' ? 'p' : 't') && (i === lo || i === hi); };
+    if (!old) { const rough = await paint(.26); if (!alive) return; coats[which][i] = { cv: rough, k: .26 }; if (first || seen()) redraw(false); }
+    if (!light) { while (alive && (tileTimer || painting)) await new Promise(r => setTimeout(r, 60)); const full = await paint(k); if (!full || !alive) return; coats[which][i] = { cv: full, full: 1, k }; if (first || seen()) redraw(false); }
+    coating.delete(id); if (first) { if (!opts.lazyPol) polTimer = setTimeout(() => bake('p', Math.round(season)), 3000); lightTimer = setTimeout(() => bakeAll(true), 5000); }
+  }
+  // the other seasons, nearest first: rough coats soon after the map has opened, full ones once the glass is out
+  async function bakeAll(light) {
+    const me = ++rounds, near = () => [0, 1, 2, 3, 4].sort((a, b) => Math.abs(a - turnTo) - Math.abs(b - turnTo)), which = () => mode === 'political' ? 'p' : 't';
+    for (const l of light ? [true] : [true, false]) for (let n = 0; n < 5; n++) { const i = near().find(i => { const c = coats[which()][i]; return !(c && (l || c.full)) && !coating.has(which() + i); }); if (i === undefined) break; await bake(which(), i, l); if (!alive || me !== rounds) return; }
+  }
+  // Between two stops the later season comes in through a mask: where it gets colder than freezing first, the snow lies first. So the snow line walks over the land instead of fading in everywhere at once.
+  let maskC = null, maskI = null, wobs = null, maskKey = '', turnC = null; const MASK = () => cw <= 760 ? 8 : 6;
+  function seasonMask(lo, f) {
+    const q = MASK(), w = Math.ceil((BND.x1 - BND.x0) / q), h = Math.ceil((BND.y1 - BND.y0) / q); if (!maskC || maskC.width !== w) { maskC = mk(); maskC.width = w; maskC.height = h; maskI = maskC.getContext('2d').createImageData(w, h); wobs = snowWobble(S, q, w, h); maskKey = ''; }
+    const key = lo + ':' + f; if (key === maskKey) return maskC; maskKey = key; const D = new Uint32Array(maskI.data.buffer), e = clamp((f - .5) * 1.02 + .5, 0, 1);
+    for (let j = 0, n = 0; j < h; j++) { const y = BND.y0 + (j + .5) * q, a = tempAt(520, y, lo), b = tempAt(520, y, lo + 1), s = mix(a, b, f); for (let i = 0; i < w; i++, n++) { const d = wobs[n], ca = patchy(a + d), dc = patchy(b + d) - ca; D[n] = (dc > .02 ? mix(e, clamp((patchy(s + d) - ca) / dc, 0, 1), Math.min(1, dc * 3)) : e) * 255 << 24; } }
+    maskC.getContext('2d').putImageData(maskI, 0, 0); return maskC;
+  }
+  function brushes() { if (!edges) { const L = Math.max(cw, ch) + 80, D = edgeD(), tint = WC ? [10, 50, 66] : [4, 12, 20]; edges = [21, 57].map(s => { const e = edgeStrip(L, D, s, dpr, tint); e.lo = small(e.er, L, D); return e; }); } return edges; }
+  // the frame: on each side a strip of bare paper with the brush edge cut into it, and under it the line of pigment where the wash stopped
+  function paintFrame() {
+    const key = bleed ? [cw, ch, dpr, ...M].join() : ''; if (key === frameKey) return; frameKey = key; rim.style.display = bleed ? 'block' : 'none'; if (!bleed) { for (const c of strips) c.width = c.height = 1; return; }
+    const [a, b] = brushes(), D = edgeD(), [t, r, o, l] = M, P = 1, L = [[0, 0, cw + P, t + D, a, 1, 0, 0, 1, l - 20, t, 0, 0, cw + P, t], [cw - r - D, 0, r + D + P, ch + P, a, 0, -1, -1, 0, cw - r, ch - o + 20, cw - r, 0, r + P, ch + P], [0, ch - o - D, cw + P, o + D + P, b, -1, 0, 0, -1, cw - r + 20, ch - o, 0, ch - o, cw + P, o + P], [0, 0, l + D, ch + P, b, 0, 1, 1, 0, l, t - 20, 0, 0, l, ch + P]]; /* P: a pixel over the far edges, since a screen can be a fraction taller than it says */ paperC = paperC || paperSheet(420, !WC);
+    L.forEach(([x, y, w, h, e, m0, m1, m2, m3, tx, ty, ...bareAt], i) => { for (const [cv, im] of [[strips[i], e.ln], [strips[i + 4], e.er]]) {
+      Object.assign(cv.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); const g = cv.getContext('2d'), sx = cv.width / w, sy = cv.height / h;
+      g.setTransform(m0 * sx, m1 * sy, m2 * sx, m3 * sy, (tx - x) * sx, (ty - y) * sy); g.drawImage(im, 0, 0, e.len, e.depth); if (im === e.ln) continue;
+      g.setTransform(sx, 0, 0, sy, -x * sx, -y * sy); g.fillStyle = '#000'; g.fillRect(...bareAt); g.globalCompositeOperation = 'source-in'; g.imageSmoothingQuality = 'high'; g.fillStyle = g.createPattern(paperC, 'repeat'); g.fillRect(x, y, w, h); } });
+  }
+  // the line of pigment shows only where there is paint under it: not past the end of the sheet, and not before the first coat has soaked in
+  function frameLines() {
+    if (!bleed || bare) return; const v = veil(), on = ready && revealT <= 0, a = [0, 0, 0, 0], cut = ['', '', '', ''], [x0, y0, x1, y1] = clear();
+    for (const [B, k] of [[[BND.x0, BND.y0, BND.x1, BND.y1], 1 - v], [site ? site.B : null, v]]) if (B && k > 0 && on) { const l = X(B[0]), t = Y(B[1]), r = X(B[2]), b = Y(B[3]); [t < y0 - 1, r > x1 + 1, b > y1 + 1, l < x0 - 1].forEach((ok, i) => { if (!ok) return; a[i] += k; const p = i % 2 ? [Math.max(0, t), Math.max(0, ch - b)] : [Math.max(0, l), Math.max(0, cw - r)]; if (p[0] || p[1]) cut[i] = i % 2 ? `inset(${Math.round(p[0])}px 0 ${Math.round(p[1])}px 0)` : `inset(0 ${Math.round(p[1])}px 0 ${Math.round(p[0])}px)`; }); }
+    for (let i = 0; i < 4; i++) { const s = strips[i].style, o = String(Math.round(a[i] * 100) / 100); if (s.opacity !== o) s.opacity = o; if ((s.clipPath || '') !== cut[i]) s.clipPath = cut[i]; }
   }
   function edgePass(c, line, kx = dpr, ky = dpr) {
-    const [x0, y0, x1, y1] = rect(), D = cw <= 760 ? 16 : 34;
-    if (!edges) { const L = Math.max(cw, ch) + 80, tint = WC ? [10, 50, 66] : [4, 12, 20]; edges = [21, 57].map(s => { const e = edgeStrip(L, D, s, dpr, tint); e.lo = small(e.er, L, D); return e; }); }
+    const [x0, y0, x1, y1] = rect(), D = edgeD(), edges = brushes(), ax = bleed ? Math.max(0, x0) : x0, ay = bleed ? Math.max(0, y0) : y0, bx = bleed ? Math.min(cw, x1) : x1, by = bleed ? Math.min(ch, y1) : y1;
     c.save(); c.globalCompositeOperation = line ? 'source-atop' : 'destination-out';
     const put = (e, a, b, m, n, tx, ty) => { c.setTransform(a * kx, b * ky, m * kx, n * ky, tx * kx, ty * ky); c.drawImage(line ? e.ln : c === mctx ? e.lo : e.er, 0, 0, e.len, e.depth); };
-    put(edges[0], 1, 0, 0, 1, x0 - 20, y0); put(edges[1], -1, 0, 0, -1, x1 + 20, y1); put(edges[1], 0, 1, 1, 0, x0, y0 - 20); put(edges[0], 0, -1, -1, 0, x1, y1 + 20);
+    if (y0 > -D) put(edges[0], 1, 0, 0, 1, ax - 20, y0); if (y1 < ch + D) put(edges[1], -1, 0, 0, -1, bx + 20, y1); if (x0 > -D) put(edges[1], 0, 1, 1, 0, x0, ay - 20); if (x1 < cw + D) put(edges[0], 0, -1, -1, 0, x1, by + 20);
     if (!line) { c.setTransform(kx, 0, 0, ky, 0, 0); c.fillStyle = '#000'; c.beginPath(); c.rect(0, 0, cw, ch); c.rect(x0, y0, x1 - x0, y1 - y0); c.fill('evenodd'); }
     c.restore();
   }
+  const tileAt = (which, w) => tiles[which].get(w) || null;
   function drawBase(now, force) {
-    const tl = tile && (pol === 0 || pol === 1) && tile.which === (pol ? 'p' : 't') ? tile : null, ta = !tl ? 0 : still() ? 1 : clamp((now - tl.born) / 260, 0, 1);
-    if (same('base', [view.x, view.y, view.z, bakes.t, pol, pol > 0 ? bakes.p : null, tl, ta, veil()]) && !force) return;
-    const c = bctx, s = view.z * dpr; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, bc.width, bc.height); if (!bakes.t || veil() >= 1) return;
-    const w = BND.x1 - BND.x0, h = BND.y1 - BND.y0; c.setTransform(s, 0, 0, s, (mcx - view.x * view.z) * dpr, (mcy - view.y * view.z) * dpr); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    c.drawImage(bakes.t.cv, BND.x0, BND.y0, w, h);
-    if (bakes.p && pol > 0) { c.globalAlpha = pol; c.drawImage(bakes.p.cv, BND.x0, BND.y0, w, h); c.globalAlpha = 1; }
-    if (tl) { c.globalAlpha = ta; c.drawImage(tl.cv, tl.x0, tl.y0, tl.w, tl.h); c.globalAlpha = 1; }
-    edgePass(c, true); edgePass(c, false); fade(c, veil());
+    const [lo, f, hi] = stopAt(), v = veil(), tl = pol === 0 || pol === 1 ? tileAt(pol ? 'p' : 't', season) : null, ta = !tl ? 0 : still() ? 1 : clamp((now - tl.born) / 260, 0, 1);
+    const see = []; for (const [w, a] of [['t', 1], ['p', pol]]) if (a > 0) see.push(coat(w, lo), f ? coat(w, hi) : null, f ? tileAt(w, lo) : null, f ? tileAt(w, hi) : null); while (see.length < 8) see.push(null);
+    if (same('base', [view.x, view.y, view.z, season, pol, tl, ta, v, ...see]) && !force) return;
+    const c = bctx, s = view.z * dpr; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, bc.width, bc.height); if (!bakes.t || v >= 1) return;
+    const w = BND.x1 - BND.x0, h = BND.y1 - BND.y0, onMap = c => { c.setTransform(s, 0, 0, s, (mcx - view.x * view.z) * dpr, (mcy - view.y * view.z) * dpr); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }, put = (c, t) => t && c.drawImage(t.cv, t.x0, t.y0, t.w, t.h);
+    const lay = (which, al) => { const A = coat(which, lo), B = f ? coat(which, hi) : null; if (!A) return; c.globalAlpha = al; c.drawImage(A.cv, BND.x0, BND.y0, w, h); if (f && al === 1) put(c, tileAt(which, lo));
+      if (B && B !== A) { if (!turnC) turnC = mk(); if (turnC.width !== bc.width || turnC.height !== bc.height) { turnC.width = bc.width; turnC.height = bc.height; } const q = turnC.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, turnC.width, turnC.height); onMap(q); q.drawImage(B.cv, BND.x0, BND.y0, w, h); put(q, tileAt(which, hi)); q.globalCompositeOperation = 'destination-in'; q.drawImage(seasonMask(lo, f), BND.x0, BND.y0, maskC.width * MASK(), maskC.height * MASK()); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(turnC, 0, 0); c.restore(); }
+      c.globalAlpha = 1; };
+    onMap(c); lay('t', 1); if (pol > 0) lay('p', pol);
+    if (tl) { if (tl.under && ta < 1) put(c, tl.under); c.globalAlpha = ta; put(c, tl); c.globalAlpha = 1; }
+    edgePass(c, true); edgePass(c, false); fade(c, v);
   }
   const fade = (c, v) => { if (v <= 0) return; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'destination-out'; c.globalAlpha = v; c.fillStyle = '#000'; c.fillRect(0, 0, bc.width, bc.height); c.restore(); }; // on every sheet but the names
+  // paints the part in view at full sharpness: for the season it is now, then, while the glass is out, for the stops around it
   function scheduleTile(soon) {
     if (!S || !bakes.t || tileTimer || veil() >= 1) return;
-    const which = pol > .5 ? 'p' : 't', full = bakes[which] && bakes[which].full, want = Math.min(view.z * dpr, 3.4), hw = mw / 2 / view.z, hh = mh / 2 / view.z;
-    if (full && want <= bakeK * 1.25) return;
-    const vx0 = Math.max(BND.x0, view.x - hw), vy0 = Math.max(BND.y0, view.y - hh), vx1 = Math.min(BND.x1, view.x + hw), vy1 = Math.min(BND.y1, view.y + hh);
-    if (tile && tile.which === which && tile.k >= want * .85 && tile.k <= want * 2.4 && tile.x0 <= vx0 && tile.y0 <= vy0 && tile.x0 + tile.w >= vx1 && tile.y0 + tile.h >= vy1) return;
+    const which = pol > .5 ? 'p' : 't', T = tiles[which], sharp = Math.min(view.z * dpr, 3.4), A = seen(), hw = (A[2] - A[0]) / 2, hh = (A[3] - A[1]) / 2;
+    const vx0 = Math.max(BND.x0, A[0]), vy0 = Math.max(BND.y0, A[1]), vx1 = Math.min(BND.x1, A[2]), vy1 = Math.min(BND.y1, A[3]);
+    const good = (w, want) => { const c = coats[which][Math.round(w)], tile = T.get(w); if (c && c.full && want <= c.k * 1.25) return true; return !!tile && tile.k >= want * .85 && tile.k <= want * 2.4 && tile.x0 <= vx0 && tile.y0 <= vy0 && tile.x0 + tile.w >= vx1 && tile.y0 + tile.h >= vy1; };
+    let at = season, want = sharp; if (good(at, want)) { if (!awake || sharp <= bakeK * 1.25) return; want = sharp * .6; at = [0, 1, 2, 3, 4].sort((a, b) => Math.abs(a - turnTo) - Math.abs(b - turnTo)).find(i => i !== season && !good(i, want)); if (at === undefined) return; }
     if (painting && painting === tileGen) return;
     tileTimer = setTimeout(async () => { tileTimer = 0; const gen = ++tileGen; painting = gen; const mx = hw * .14, my = hh * .14;
       const x0 = Math.max(BND.x0, vx0 - mx), y0 = Math.max(BND.y0, vy0 - my), x1 = Math.min(BND.x1, vx1 + mx), y1 = Math.min(BND.y1, vy1 + my);
-      const cv = await paintRegion(S, st, which === 'p', x0, y0, x1 - x0, y1 - y0, want, () => gen !== tileGen || !alive);
+      const cv = await paintRegion(S, st, which === 'p', x0, y0, x1 - x0, y1 - y0, want, () => gen !== tileGen || !alive, at);
       if (painting === gen) painting = 0; if (!cv || gen !== tileGen || !alive) return;
-      tile = { cv, x0, y0, w: x1 - x0, h: y1 - y0, k: want, which, born: performance.now() }; redraw(false);
+      const was = T.get(at); if (was) was.under = null; for (const k of [...T.keys()]) if (!Number.isInteger(k) || !awake) T.delete(k);
+      T.set(at, { cv, x0, y0, w: x1 - x0, h: y1 - y0, k: want, which, born: performance.now(), under: was || null }); at === season || season !== turnTo ? redraw(false) : scheduleTile(true);
     }, soon ? 0 : 200);
   }
 
   // coast, rivers, roads, ranges, the Wall, the compass
-  function drawStatic(c, s, tx, ty, z, cull) {
+  function drawStatic(c, s, tx, ty, z, cull, season) {
     const L = S.lines, px = 1 / z, rz = z / .285, zf = Math.pow(Math.max(rz, .8), .5), polOn = pol > .5;
     const vis = bb => !(bb[2] < cull[0] || bb[0] > cull[2] || bb[3] < cull[1] || bb[1] > cull[3]);
     const lines = (list, w) => { c.beginPath(); let any = false; for (const r of list) { if (!vis(r.bb)) continue; any = true; c.moveTo(r.p[0], r.p[1]); for (let i = 2; i < r.p.length; i += 2) c.lineTo(r.p[i], r.p[i + 1]); } if (any) { c.lineWidth = w; c.stroke(); } };
@@ -2349,9 +2562,10 @@ export function createAtlas(container, opts = {}) {
       if (rz > 1.6) { c.save(); c.globalAlpha = .26 * sstep(1.6, 2.6, rz); c.lineWidth = .7 * px; c.translate(1.3 * px, 1.1 * px); for (const q of seen) c.stroke(q.path); c.restore(); } }
     for (let pass = WC && rz > 1.6 ? 0 : 1; pass < 2; pass++) { if (!pass) c.globalAlpha = .42 * sstep(1.6, 2.4, rz); c.strokeStyle = pass ? st.river.c : '#9ccfc9';
       for (let b = 1; b <= L.NB; b++) { const wv = .5 + (b - 1) / (L.NB - 1) * 2.5, w = (.3 + .5 * wv) * st.river.k * zf * px; lines(L.rivers.filter(r => r.b === b), pass ? w : w * 3 + 1.2 * px); } c.globalAlpha = 1; }
+    if (season > SEASON_NOW) for (const [lo, al] of [[-5, .5], [-8, .8]]) { c.strokeStyle = WC ? '#e3eff2' : st.frozen; c.globalAlpha = al; for (let b = 1; b <= L.NB; b++) { const wv = .5 + (b - 1) / (L.NB - 1) * 2.5, w = (.3 + .5 * wv) * st.river.k * zf * px; lines(L.rivers.filter(r => r.b === b && tempAt((r.bb[0] + r.bb[2]) / 2, (r.bb[1] + r.bb[3]) / 2, season) < lo), w * .72); } c.globalAlpha = 1; }
     c.strokeStyle = st.frozen; lines(L.frozen, .9 * zf * px);
     if (layers.roads) { const dz = Math.pow(rz, .28); c.setLineDash(st.road.dash.map(v => v * dz * px)); c.strokeStyle = polOn ? 'rgba(40,30,20,0.75)' : st.road.c; lines(L.roads, st.road.w * dz * px); c.setLineDash([]); }
-    if (WC) drawRelief(c, S, s, z, polOn, cull);
+    if (WC) drawRelief(c, S, s, z, polOn, cull, season);
     if (vis(L.gorge.bb)) drawGorge(c, L.gorge.p, px, z, !WC, st.frozen);
     drawWall(c, L.wall, px, z, !WC);
     c.restore();
@@ -2372,25 +2586,27 @@ export function createAtlas(container, opts = {}) {
   function setNumbers() { const R = cw <= 760 ? 11 : 12, L = WAYS.map(w => { const x = X(w.at[0]), y = Y(w.at[1]), on = w.how !== 'sea' && w.at[0] > 400; return { w, x0: x, y0: y, sx: on ? x : x - R * 1.9, sy: on ? Y(wallY(w.at[0])) - wallH() - R * 2.6 : y, r: R }; });
     for (let k = 0; k < 60; k++) { let go = 0; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], dx = b.sx - a.sx, dy = b.sy - a.sy, need = R * 2 + 5; if (Math.hypot(dx, dy) >= need) continue; const want = Math.sqrt(Math.max(0, need * need - dy * dy)), m = (want - dx) / 2 + .1; a.sx -= m; b.sx += m; go = 1; } if (!go) break; } return L; }
   function layoutLabels(now, dt) {
-    const c = lctx, z = view.z, polOn = pol > .5, [rx0, ry0, rx1, ry1] = rect(), pad = cw <= 760 ? 10 : 22, inR = b => b[0] > rx0 + pad && b[1] > ry0 + pad * .8 && b[2] < rx1 - pad && b[3] < ry1 - pad * .8;
+    const c = lctx, z = view.z, polOn = pol > .5, [rx0, ry0, rx1, ry1] = free(), [wx0, wy0, wx1, wy1] = onSheet(win()), pad = cw <= 760 ? 10 : 22, off = (x, y, k, q) => x < rx0 + pad * k || y < ry0 + pad * q || x > rx1 - pad * k || y > ry1 - pad * q, /* off: the mark lies under the page's paper, so it has no name and cannot be pressed */ inR = b => b[0] > rx0 + pad && b[1] > ry0 + pad * .8 && b[2] < rx1 - pad && b[3] < ry1 - pad * .8;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, ov.width, ov.height); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.lineJoin = 'round';
     const boxes = [], hit = (b, g = 0) => { for (const o of boxes) if (b[0] - g < o[2] && b[2] + g > o[0] && b[1] - g * .4 < o[3] && b[3] + g * .4 > o[1]) return true; return false; };
     const jst = journey ? new Set(journey.def.stops) : null, forced = p => p.id === sel || p.id === hov || (jst && jst.has(p.id)), blocked = opts.blocked ? opts.blocked() : null; if (blocked) for (const b of blocked) boxes.push(b);
     marks = []; tags = []; letters = []; let moving = false; const inside = veil() > .5;
     if (inside) for (const p of site.places) {
       const F = forced(p); if (mythOff(p) && !F) continue; const a = (F ? 1 : p.t ? sstep(p.t * .95, p.t * 1.04, z) : 1) * sstep(.5, 1, veil()); if (a < .03) continue; const sx = X(p.x), sy = Y(p.y), lo = p.kind === 'lore';
-      if (sx < rx0 + pad * .5 || sy < ry0 + pad * .5 || sx > rx1 - pad * .5 || sy > ry1 - pad * .5) continue; const k = z * site.s, rx = lo ? 10 : Math.max(5, p.r * k), ry = lo ? 10 : Math.max(5, (p.v || p.r * .7) * k); marks.push({ p, sx, sy, r: Math.min(rx, ry), rx, ry, a, F }); if (a > .5 && !p.dot) boxes.push([sx - rx * .6, sy - ry * .6, sx + rx * .6, sy + ry * .6]); if (p.keep) boxes.push([sx + p.keep[0] * k, sy + p.keep[1] * k, sx + p.keep[2] * k, sy + p.keep[3] * k]); // no name over the face in the tree
+      if (sx < wx0 + pad * .5 || sy < wy0 + pad * .5 || sx > wx1 - pad * .5 || sy > wy1 - pad * .5) continue; const k = z * site.s, rx = lo ? 10 : Math.max(5, p.r * k), ry = lo ? 10 : Math.max(5, (p.v || p.r * .7) * k); marks.push({ p, sx, sy, r: Math.min(rx, ry), rx, ry, a, F, off: off(sx, sy, .5, .5) }); if (a > .5 && !p.dot) boxes.push([sx - rx * .6, sy - ry * .6, sx + rx * .6, sy + ry * .6]); if (p.keep) boxes.push([sx + p.keep[0] * k, sy + p.keep[1] * k, sx + p.keep[2] * k, sy + p.keep[3] * k]); // no name over the face in the tree
     }
-    const nums = !inside && ways ? setNumbers() : []; for (const q of nums) { if (q.sx < rx0 + pad * .8 || q.sy < ry0 + pad * .7 || q.sx > rx1 - pad * .8 || q.sy > ry1 - pad * .7) continue; marks.push({ p: q.w.p, sx: q.sx, sy: q.sy, r: q.r, a: 1, F: q.w.p.id === sel || q.w.p.id === hov, way: q }); boxes.push([q.sx - q.r, q.sy - q.r, q.sx + q.r, q.sy + q.r]); }
+    const nums = !inside && ways ? setNumbers() : []; for (const q of nums) { if (q.sx < wx0 + pad * .8 || q.sy < wy0 + pad * .7 || q.sx > wx1 - pad * .8 || q.sy > wy1 - pad * .7) continue; marks.push({ p: q.w.p, sx: q.sx, sy: q.sy, r: q.r, a: 1, F: q.w.p.id === sel || q.w.p.id === hov, way: q, off: off(q.sx, q.sy, .8, .7) }); boxes.push([q.sx - q.r, q.sy - q.r, q.sx + q.r, q.sy + q.r]); }
     if (!inside) for (const p of PLACES) {
       if (ways && (wayOf.has(p.id) || (p.rank > 0 && nums.some(q => Math.hypot(X(p.x) - q.sx, Y(p.y) - q.sy) < q.r + 12)))) continue; const F = forced(p); if (mythOff(p) && !(p.id === sel || p.id === hov)) continue; const a = F ? 1 : p.t ? sstep(p.t * .93, p.t * 1.03, z) : 1; if (a < .03) continue;
-      const sx = X(p.x), sy = Y(p.y); if (!F && blocked && blocked.some(b => sx > b[0] + 8 && sx < b[2] - 8 && sy > b[1] + 8 && sy < b[3] - 8)) continue; if (sx < rx0 + pad * .8 || sy < ry0 + pad * .7 || sx > rx1 - pad * .8 || sy > ry1 - pad * .7) continue; const r = markR(p); marks.push({ p, sx, sy, r, a, F }); if (a > .5) boxes.push([sx - r, sy - r, sx + r, sy + r]);
+      const sx = X(p.x), sy = Y(p.y); if (!F && blocked && blocked.some(b => sx > b[0] + 8 && sx < b[2] - 8 && sy > b[1] + 8 && sy < b[3] - 8)) continue; if (sx < wx0 + pad * .8 || sy < wy0 + pad * .7 || sx > wx1 - pad * .8 || sy > wy1 - pad * .7) continue; const r = markR(p); marks.push({ p, sx, sy, r, a, F, off: off(sx, sy, .8, .7) }); if (a > .5) boxes.push([sx - r, sy - r, sx + r, sy + r]);
     }
-    if (!inside && opts.scale !== false && ry1 >= ch - M[2] - 2) { const x = rx0 + (cw <= 760 ? 24 : 46), y = ry1 - (cw <= 760 ? 26 : 44); boxes.push([x - 4, y - 24, x + 155, y + 6]); }
+    if (!inside && opts.scale !== false && ry1 >= (bare ? win() : clear())[3] - 2) { const x = rx0 + (cw <= 760 ? 24 : 46), y = ry1 - (cw <= 760 ? 26 : 44); boxes.push([x - 4, y - 24, x + 155, y + 6]); }
     if (!inside) { const W = S.lines.wall, h = wallH(); for (let i = 0; i < W.length - 2; i += 2) boxes.push([X(W[i]), Y(W[i + 1]) - h, X(W[i + 2]), Y(W[i + 1])]); }
+    // with the degrees written out, the great castles choose their side first, away from the regions' letters if they can; a region's name gives way where it would be written over
+    const late = layers.temps && !inside, soft = [], firm = [], over = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
     const jobs = []; for (const m of marks) if (!m.way || m.F && !m.p.id.startsWith('name:')) jobs.push({ m, o: m.F ? 0 : [2, 3, 5, 7, 9][m.p.rank] + (m.rx && m.p.kind === 'lore' ? .5 : 0) });
     const shut = l => l.w && l.w > 0 !== !!ways, named = sel && !inside ? LABELS.reduce((a, l, i) => 'name:' + l.t === sel && !shut(l) && !(l.cut && z > l.z[1]) && !(a >= 0 && z < l.z[0] * .9) ? i : a, -1) : -1; // a lettered name picked in the search: always shown, with a ring
-    if (!inside) LABELS.forEach((l, i) => { if (i === named) { jobs.push({ l, i, o: .5 }); return; } if (shut(l) || z < l.z[0] * (l.c === 'wall' ? 1 : .9) || z > l.z[1] || mythOff(l)) return; if (l.m === 't' && polOn || l.m === 'p' && !polOn) return; jobs.push({ l, i, o: l.c === 'wall' ? 1 : { realm: 1.5, sea: 1.5, region: 1.6, bay: 4, wood: 4.5, range: 4.5, shore: 6, river: 6.5, tale: 6, folk: 8 }[l.c] }); });
+    if (!inside) LABELS.forEach((l, i) => { if (i === named) { jobs.push({ l, i, o: .5 }); return; } if (shut(l) || z < l.z[0] * (l.c === 'wall' ? 1 : .9) || z > l.z[1] || mythOff(l)) return; if (l.m === 't' && polOn || l.m === 'p' && !polOn) return; if (late && l.c === 'region') soft.push(...curve(l).bx); jobs.push({ l, i, o: late && l.c === 'region' ? 2.4 : l.c === 'wall' ? 1 : { realm: 1.5, sea: 1.5, region: 1.6, bay: 4, wood: 4.5, range: 4.5, shore: 6, river: 6.5, tale: 6, folk: 8 }[l.c] }); });
     jobs.sort((a, b) => a.o - b.o);
     const step = still() || !ready ? 1 : dt / 170, ease = (key, on) => { let q = state.get(key); if (!q) state.set(key, q = { a: 0 }); const t = on ? 1 : 0; q.a = t > q.a ? Math.min(t, q.a + step) : Math.max(t, q.a - step); if (q.a !== t) moving = true; return q; };
     if (!layers.labels) { for (const m of marks) if (m.F) m.rx ? layPart(m) : layName(m); if (named >= 0) layCurve(LABELS[named], named); } else for (const j of jobs) j.m ? (j.m.rx ? layPart(j.m) : layName(j.m)) : layCurve(j.l, j.i);
@@ -2399,31 +2615,40 @@ export function createAtlas(container, opts = {}) {
       const p = m.p, lo = p.kind === 'lore', f = lo ? 'it' : p.rank === 1 ? 'sc' : 'ro', q0 = Math.pow(z / CU.fit(site), .3), size = clamp((lo ? 14.5 : p.rank === 1 ? 17.5 : 15.5) * (cw <= 760 ? .9 : 1) * q0, 12.5, 23), w = wide(f, size, p.name), h = size * .92, key = 's' + p.id, old = state.get(key), room = p.id === sel ? 9 : 0, gx = m.rx * (lo ? 1 : .92) + 5 + room, gy = m.ry * (lo ? 1 : .92) + 3 + room;
       const box = k => { const s = k.includes('l') ? -1 : k.includes('r') ? 1 : 0, v = k.includes('t') ? -1 : k.includes('b') ? 1 : 0, cx = m.sx + (v ? s * (w / 2 + m.rx * .1) : s * (gx + w / 2)), cy = m.sy + v * (gy + h / 2); return [cx - w / 2 - 2, cy - h / 2, cx + w / 2 + 2, cy + h / 2, cx, cy]; };
       const first = p.lab || 'b'; let cands = [first, ...['b', 't', 'r', 'l', 'br', 'bl', 'tr', 'tl'].filter(k => k !== first)]; if (p.dot) cands = ['c', first]; if (old && old.c && old.a > 0 && cands.includes(old.c)) cands = [old.c, ...cands.filter(k => k !== old.c)];
-      const own = o => o[0] === m.sx - m.rx * .6 && o[1] === m.sy - m.ry * .6; let got = null; if (m.a > .5) for (const k of cands) { const b = box(k); if (!inR(b) || boxes.some(o => !own(o) && b[0] - 2 < o[2] && b[2] + 2 > o[0] && b[1] - 1 < o[3] && b[3] + 1 > o[1])) continue; got = [k, b]; break; }
-      if (!got && m.F) for (const k of cands) { const b = box(k); if (inR(b)) { got = [k, b]; break; } }
+      const own = o => o[0] === m.sx - m.rx * .6 && o[1] === m.sy - m.ry * .6; let got = null; if (m.a > .5 && !m.off) for (const k of cands) { const b = box(k); if (!inR(b) || boxes.some(o => !own(o) && b[0] - 2 < o[2] && b[2] + 2 > o[0] && b[1] - 1 < o[3] && b[3] + 1 > o[1])) continue; got = [k, b]; break; }
+      if (!got && m.F && !m.off) for (const k of cands) { const b = box(k); if (inR(b)) { got = [k, b]; break; } }
       const q = ease(key, !!got); if (got) { q.c = got[0]; boxes.push(got[1].slice(0, 4)); tags.push([got[1], p]); } m.named = !!got; if (q.a < .02 || !q.c) return; const b = got ? got[1] : box(q.c), col = lo ? INKS[p.tag] || st.ink : st.ink;
       c.globalAlpha = q.a * Math.min(1, m.a * 1.2); c.font = fnt(f, size); c.textAlign = 'center'; c.textBaseline = 'middle'; for (const [wd, al] of st.bold ? [[5, .3], [2.8, .8]] : [[6.5, .5], [3.4, .86]]) { c.lineWidth = wd; c.strokeStyle = st.paper + al + ')'; c.strokeText(p.name, b[4], b[5]); }
       c.fillStyle = col; if (st.bold) { c.lineWidth = st.bold; c.strokeStyle = col; c.strokeText(p.name, b[4], b[5]); } c.fillText(p.name, b[4], b[5]); c.globalAlpha = 1;
     }
     function layName(m) {
-      const p = m.p, size = nameSize(p), f = p.major ? 'sc' : p.kind === 'lore' ? 'it' : 'ro', w = wide(f, size, p.name), h = size * .92, g = m.r + 4, key = 'p' + p.id, old = state.get(key), strict = p.nlab && !p.major;
+      const p = m.p, size = nameSize(p), f = p.major ? 'sc' : p.kind === 'lore' ? 'it' : 'ro', deg = layers.temps && (p.major || p.id === sel) ? ones(degrees(tempAt(p.x, p.y, season))) : '', ds = Math.max(13, size * .96), nw = wide(f, size, p.name), dw = deg ? wide('ro', ds, deg) + size * .42 : 0, w = nw + dw, h = size * .92, g = m.r + 4, key = 'p' + p.id, old = state.get(key), q0 = old || {}, strict = p.nlab && !p.major;
       let cands = strict ? [p.nlab] : p.lab === 'l' ? ['l', 'r', 't', 'b', 'tl', 'bl'] : ['r', 'l', 'b', 't', 'br', 'tr', 'bl', 'tl']; if (p.nlab && p.major) cands = [p.nlab, 'r', 'br', 'bl', 'l']; else if (p.kind === 'watch' && !strict) cands = ['b', 'br', 'bl', 'r', 'l']; if (p.shy && cw <= 760) cands = ['l', 'bl', 'tl']; if (old && old.c && old.a > 0 && cands.includes(old.c)) cands = [old.c, ...cands.filter(q => q !== old.c)];
       const boxOf = k => { const up = k[0] === 't' && (p.region === 'The Wall' || p.kind === 'watch') ? Math.max(0, m.sy - g - (Y(wallY(p.x)) - wallH() - 3)) : 0; const cx = k === 'r' ? m.sx + g + w / 2 : k === 'l' ? m.sx - g - w / 2 : k === 'tr' || k === 'br' ? m.sx + g * .5 + w / 2 : k === 'tl' || k === 'bl' ? m.sx - g * .5 - w / 2 : m.sx, cy = k[0] === 't' ? m.sy - g - h / 2 - up : k[0] === 'b' ? m.sy + g + h / 2 : m.sy + (p.nlab && p.major ? 5 : 0); return [cx - w / 2 - 1, cy - h / 2, cx + w / 2 + 1, cy + h / 2, cx, cy]; };
-      let pickd = null; if (m.a > .5) for (const k of cands) { const b = boxOf(k); if (!inR(b) || hit(b, 2)) continue; pickd = [k, b]; break; }
-      if (!pickd && (p.major || m.F)) for (const k of cands) { const b = boxOf(k); if (inR(b)) { pickd = [k, b]; break; } }
+      // the degrees change as the glass is turned: room is kept for the widest, so names do not jump about
+      const more = deg ? Math.max(0, wide('ro', ds, '\u2013l8\u00b0') + size * .42 - dw) : 0, room = (b, k) => !more ? b : /r/.test(k) ? [b[0], b[1], b[2] + more, b[3]] : /l/.test(k) ? [b[0] - more, b[1], b[2], b[3]] : [b[0] - more / 2, b[1], b[2] + more / 2, b[3]], big = late && p.major;
+      let pickd = null; if (m.a > .5 && !m.off) for (const near of big ? [1, 0] : [0]) { for (const k of cands) { const b = boxOf(k); if (!inR(room(b, k)) || hit(room(b, k), 2) || near && soft.some(o => over(b, o) > 0)) continue; pickd = [k, b]; break; } if (pickd) break; }
+      if (!pickd && big && !m.off) { let best = 1e9; for (const k of [...new Set([...cands, 'r', 'l', 'b', 't', 'br', 'tr', 'bl', 'tl'])]) { const b = boxOf(k); if (!inR(b)) continue; let v = k === q0.c ? -30 : 0; for (const o of boxes) v += over(b, o); for (const o of soft) v += over(b, o) * .4; if (v < best) { best = v; pickd = [k, b]; } } }
+      if (!pickd && (p.major || m.F) && !m.off) for (const k of cands) { const b = boxOf(k); if (inR(b)) { pickd = [k, b]; break; } }
+      if (pickd && big) firm.push(pickd[1]);
       const q = ease(key, !!pickd); if (pickd) { q.c = pickd[0]; boxes.push(pickd[1].slice(0, 4)); tags.push([pickd[1], p]); } if (q.a < .02 || !q.c) return; const b = pickd ? pickd[1] : boxOf(q.c), cx = b[4], cy = b[5];
       const sea = [-.35, 0, .35].filter(t => onSea((cx + t * w - mcx) / z + view.x, (cy - mcy) / z + view.y)).length >= 2, col = sea ? (p.kind === 'lore' ? '#d5eef4' : st.seaInk) : p.kind === 'lore' ? INKS[p.tag] || st.ink : st.ink, gl = sea ? st.seaHalo : st.paper;
       c.globalAlpha = q.a * Math.min(1, m.a * 1.2); c.font = fnt(f, size); c.textAlign = 'center'; c.textBaseline = 'middle';
-      for (const [wd, al] of sea ? HAL[1] : HAL[0]) { c.lineWidth = wd; c.strokeStyle = gl + al + ')'; c.strokeText(p.name, cx, cy); } c.fillStyle = col; if (st.bold && !sea) { c.lineWidth = st.bold; c.strokeStyle = col; c.strokeText(p.name, cx, cy); } c.fillText(p.name, cx, cy); c.globalAlpha = 1;
+      const nx = cx - dw / 2; for (const [wd, al] of sea ? HAL[1] : HAL[0]) { c.lineWidth = wd; c.strokeStyle = gl + al + ')'; c.strokeText(p.name, nx, cy); } c.fillStyle = col; if (st.bold && !sea) { c.lineWidth = st.bold; c.strokeStyle = col; c.strokeText(p.name, nx, cy); } c.fillText(p.name, nx, cy);
+      if (deg) { c.font = fnt('ro', ds); c.textAlign = 'right'; const x = cx + w / 2, cold = tempAt(p.x, p.y, season) <= .5; for (const [wd, al] of sea ? [[5.5, .4], [3, .75]] : [[7, .45], [4.2, .9]]) { c.lineWidth = wd; c.strokeStyle = gl + al + ')'; c.strokeText(deg, x, cy + size * .04); } c.fillStyle = sea ? (cold ? '#cfeaf6' : '#f6dcb0') : cold ? '#14506f' : '#8f4a1c'; c.lineWidth = st.bold && !sea ? st.bold : .55; c.strokeStyle = c.fillStyle; c.strokeText(deg, x, cy + size * .04); c.fillText(deg, x, cy + size * .04); c.textAlign = 'center'; } c.globalAlpha = 1;
     }
-    function layCurve(l, i) {
+    function curve(l) {
       const K = LET[l.c], t = polOn && l.pt ? l.pt : l.t, n = t.length, [A, B, C] = l.p, qx = 2 * B[0] - .5 * (A[0] + C[0]), qy = 2 * B[1] - .5 * (A[1] + C[1]);
       let size = clamp(K.w * z, K.px[0], K.px[1]) * (st.up && st.up[l.c] || 1); const pts = [], cum = [0]; for (let k = 0; k <= 24; k++) { const u = k / 24, v = 1 - u; pts.push([X(v * v * A[0] + 2 * u * v * qx + u * u * C[0]), Y(v * v * A[1] + 2 * u * v * qy + u * u * C[1])]); if (k) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); }
       const PL = cum[24]; let nat = 0; for (const q of t) nat += chW(K.f, q); const need = s => nat * s + K.sp[0] * s * (n - 1); if (need(size) > PL) size = Math.max(K.px[0] * (st.up && st.up[l.c] || 1), PL / (nat + K.sp[0] * (n - 1)));
       const fits = need(size) <= PL * 1.32, sp = clamp((PL - nat * size) / (n - 1), K.sp[0] * size, K.sp[1] * size), tot = nat * size + sp * (n - 1); let d = (PL - tot) / 2; const gs = [], bx = [];
       for (const q of t) { const wq = chW(K.f, q) * size, m = d + wq / 2; let k = 1; while (k < 24 && cum[k] < m) k++; const f = (m - cum[k - 1]) / (cum[k] - cum[k - 1] || 1), a = pts[k - 1], b = pts[k]; gs.push([q, a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[1] - a[1], b[0] - a[0])]); d += wq + sp; }
       for (let k = 0; k < n; k++) { const g = gs[k], h = size * .5, e = gs[k + 1] || g; bx.push([Math.min(g[1], e[1]) - h * .7, Math.min(g[2], e[2]) - h, Math.max(g[1], e[1]) + h * .7, Math.max(g[2], e[2]) + h]); }
-      const big = l.c === 'realm' || l.c === 'sea' || l.c === 'region' || l.c === 'wall', inside = bx.every(inR), on = i === named || fits && inside && (big || !bx.some(b => hit(b, 1)));
+      return { n, gs, bx, size, fits, K };
+    }
+    function layCurve(l, i) {
+      const { n, gs, bx, size, fits, K } = curve(l), B = l.p[1];
+      const big = l.c === 'realm' || l.c === 'sea' || l.c === 'region' || l.c === 'wall', inside = bx.every(inR), on = i === named || fits && inside && (big || !bx.some(b => hit(b, 1))) && !(late && l.c === 'region' && bx.some(b => firm.some(o => over(b, o) > 0)));
       const q = ease('l' + i, on), a = i === named ? q.a : q.a * sstep(l.z[0] * .9, Math.max(.01, l.z[0]) * 1.04, z || 1) * (1 - sstep(l.z[1] * (l.cut ? .97 : .72), l.z[1], z)); if (on) for (const b of bx) boxes.push(b); if (a < .02) return; if (on && l.lore && a > .3) letters.push([bx, l]); // a name with a note can be pressed
       const sea = l.c === 'sea' && !l.ink || l.c === 'bay' || l.ink === 'sea', wood = l.c === 'wood' && !(st.bold && B[1] < 380), col = l.ink === 'ice' ? st.let.ice : sea ? st.seaInk : wood ? '#f3f6ea' : st.let[l.c], gl = sea ? st.seaHalo : wood ? (polOn ? 'rgba(48,40,32,' : 'rgba(20,46,34,') : st.paper, G = l.c === 'wall' ? .8 : big ? (sea ? .16 : .3) : wood ? .7 : .55;
       c.globalAlpha = a * (l.c === 'sea' ? .92 : 1); c.font = fnt(K.f, size); c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -2431,7 +2656,7 @@ export function createAtlas(container, opts = {}) {
       for (let ps = 0; ps <= HP.length; ps++) for (const g of gs) { if (g[0] === ' ') continue; c.save(); c.translate(g[1], g[2]); c.rotate(g[3]); if (ps === HP.length) { c.fillStyle = col; if (rock) { c.lineWidth = st.bold; c.strokeStyle = col; c.strokeText(g[0], 0, 0); } c.fillText(g[0], 0, 0); } else { c.lineWidth = HP[ps][0]; c.strokeStyle = gl + HP[ps][1] + ')'; c.strokeText(g[0], 0, 0); } c.restore(); }
       c.globalAlpha = 1; if (i === named) ringName(c, gs, size, q.a); else if (hov === 'name:' + l.t) ringName(c, gs, size, q.a * .5);
     }
-    for (const m of marks) drawMark(c, m); if (!inside) drawScale(c); return moving;
+    for (const m of marks) drawMark(c, m); if (!inside) { if (!bleed) drawScale(c, clear(), 1); else for (const [k, w, on] of [['scale', clear(), !bare], ['scale-bare', win(), bare]]) drawScale(c, w, ease(k, on).a); } return moving; // it stands in the corner that is free, and changes corner by fading
   }
   // someone has drawn round this name in red ink
   function ringName(c, gs, size, a) {
@@ -2460,17 +2685,17 @@ export function createAtlas(container, opts = {}) {
     blob(q.r + 2.4); c.fillStyle = st.paper + '.95)'; c.fill(); if (on || hv) { c.lineWidth = on ? 2.4 : 1.4; c.strokeStyle = st.sel; blob(q.r + 5); c.stroke(); } blob(q.r); c.fillStyle = col; c.fill(); c.fillStyle = '#fbf8f0'; c.font = fnt('ro', q.r * 1.42); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(w.n, q.sx, q.sy + .5);
   }
   // scale of leagues, set by the Wall, which the books make a hundred leagues long
-  function drawScale(c) {
-    if (opts.scale === false) return; const [x0, , , y1] = rect(), z = view.z, L = [200, 100, 50, 25, 10, 5].find(l => l * LEAGUE * z <= 150) || 5, w = L * LEAGUE * z, x = x0 + (cw <= 760 ? 24 : 46), y = y1 - (cw <= 760 ? 26 : 44); if (y1 < ch - M[2] - 2) return;
+  function drawScale(c, w0, al) {
+    if (opts.scale === false || al < .02) return; const [x0, , , y1] = onSheet(w0), z = view.z, L = [200, 100, 50, 25, 10, 5].find(l => l * LEAGUE * z <= 150) || 5, w = L * LEAGUE * z, x = x0 + (cw <= 760 ? 24 : 46), y = y1 - (cw <= 760 ? 26 : 44); if (y1 < w0[3] - 2) return; c.globalAlpha = al;
     c.lineWidth = 6; c.lineCap = 'round'; c.strokeStyle = st.seaHalo + '.28)'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.stroke(); c.lineCap = 'butt'; c.strokeStyle = st.seaInk; c.lineWidth = 1.2; c.strokeRect(x, y - 2.5, w, 5); c.fillStyle = st.seaInk; for (let i = 0; i < 4; i += 2) c.fillRect(x + w * i / 4, y - 2.5, w / 4, 5);
-    c.font = fnt('it', 14); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; const t = L + ' leagues'; c.lineWidth = 3; c.strokeStyle = st.seaHalo + '.45)'; c.strokeText(t, x, y - 8); c.fillText(t, x, y - 8);
+    c.font = fnt('it', 14); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; const t = L + ' leagues'; c.lineWidth = 3; c.strokeStyle = st.seaHalo + '.45)'; c.strokeText(t, x, y - 8); c.fillText(t, x, y - 8); c.globalAlpha = 1;
   }
   function drawOverlay(full, now, dt, force) {
     const s = view.z * dpr, tx = (mcx - view.x * view.z) * dpr, ty = (mcy - view.y * view.z) * dpr; let moving = false;
     const v = veil(); if (full) { const c = ictx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, ink.width, ink.height);
       if (v >= 1) { /* only the close-up is showing */ }
-      else if (view.z <= fitZ * 1.4) { farInk(); c.setTransform(s, 0, 0, s, tx, ty); c.imageSmoothingQuality = 'high'; c.drawImage(far, BND.x0, BND.y0, BND.x1 - BND.x0, BND.y1 - BND.y0); }
-      else { const hw = mw / 2 / view.z + 40, hh = mh / 2 / view.z + 40; drawStatic(c, s, tx, ty, view.z, [view.x - hw, view.y - hh, view.x + hw, view.y + hh]); }
+      else if (view.z <= fitZ * 1.4) { const [lo, f, hi] = stopAt(); c.setTransform(s, 0, 0, s, tx, ty); c.imageSmoothingQuality = 'high'; for (const [i, a] of [[lo, 1], [hi, f]]) if (a) { c.globalAlpha = a; c.drawImage(farInk(i), BND.x0, BND.y0, BND.x1 - BND.x0, BND.y1 - BND.y0); } c.globalAlpha = 1; }
+      else { const A = seen(); drawStatic(c, s, tx, ty, view.z, [A[0] - 40, A[1] - 40, A[2] + 40, A[3] + 40], season); }
       c.setTransform(s, 0, 0, s, tx, ty); if (v < 1) compass(c, -190, 330, clamp(62 * view.z, 26, 92) / view.z, 1 / view.z, st.ink, layers.myth && !layers.hide.legend, st.seaInk, view.z > .5); fade(c, v); c.save(); CU.draw(c, s, tx, ty); if (v > 0) { c.globalAlpha = v; edgePass(c, true); } c.restore(); edgePass(c, false); }
     if (full || labDirty) { moving = layoutLabels(now, dt); labDirty = moving; }
     if (shown('mist', mist, mctx, layers.weather && v < 1)) drawMist(now, force);
@@ -2483,9 +2708,9 @@ export function createAtlas(container, opts = {}) {
     if (cv.style.display !== 'none') { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); cv.style.display = 'none'; } return false;
   }
   // seen from far off, the ink is one small picture that is only redrawn when a layer changes
-  function farInk() {
-    const key = [cw, ch, dpr, pol > .5, layers.roads].join(); if (farKey === key) return; farKey = key; const z = fitZ * 1.2, k = z * dpr; far = far || mk(); far.width = Math.ceil((BND.x1 - BND.x0) * k); far.height = Math.ceil((BND.y1 - BND.y0) * k);
-    drawStatic(far.getContext('2d'), k, -BND.x0 * k, -BND.y0 * k, z, [BND.x0, BND.y0, BND.x1, BND.y1]);
+  function farInk(i) {
+    const key = [cw, ch, dpr, pol > .5, layers.roads].join(), had = fars.get(i); if (had && had.key === key) return had.cv; const z = fitZ * 1.2, k = z * dpr, cv = had ? had.cv : mk(); cv.width = Math.ceil((BND.x1 - BND.x0) * k); cv.height = Math.ceil((BND.y1 - BND.y0) * k);
+    drawStatic(cv.getContext('2d'), k, -BND.x0 * k, -BND.y0 * k, z, [BND.x0, BND.y0, BND.x1, BND.y1], i); const keep = !awake ? 2 : cw <= 760 ? 4 : 5; while (!had && fars.size >= keep) fars.delete([...fars.keys()].sort((a, b) => Math.abs(b - i) - Math.abs(a - i))[0]); fars.set(i, { key, cv }); return cv;
   }
   // The mist drifts by itself: this is all that is painted while the map lies still, about MIST_FPS times a second.
   // When the map moves it is painted on every frame, so it stays fixed to the land.
@@ -2520,7 +2745,7 @@ export function createAtlas(container, opts = {}) {
   }
 
   function request() { if (!raf && alive) raf = requestAnimationFrame(frame); }
-  function redraw(viewChanged) { needOv = true; if (viewChanged && tile && painting) { tileGen++; } request(); }
+  function redraw(viewChanged) { needOv = true; if (viewChanged && painting && tiles[pol > .5 ? 'p' : 't'].size) { tileGen++; } request(); }
   function frame(t) {
     raf = 0; if (!alive || !S || !cw) return;
     const dt = lastT ? Math.min(100, t - lastT) : 16, now = performance.now(); lastT = t; if (!ready && fontsOk && bakes.t && !fly) clearHome(); let anim = false, dirty = needOv;
@@ -2529,16 +2754,20 @@ export function createAtlas(container, opts = {}) {
     if (vel && !still()) { view.x -= vel[0] * dt / view.z; view.y -= vel[1] * dt / view.z; clampV(view); tgt.x = view.x; tgt.y = view.y; const f = Math.exp(-dt / 190); vel[0] *= f; vel[1] *= f; anim = dirty = true; if (Math.hypot(vel[0], vel[1]) < .02) vel = null; } else vel = null;
     if (Math.abs(tgt.z - view.z) > view.z * 1e-4) { view.z += (tgt.z - view.z) * (still() ? 1 : .26); anim = dirty = true; } else if (view.z !== tgt.z) { view.z = tgt.z; dirty = true; }
     if (anchor) { view.x = anchor.wx - (anchor.sx - mcx) / view.z; view.y = anchor.wy - (anchor.sy - mcy) / view.z; clampV(view); tgt.x = view.x; tgt.y = view.y; if (!anim) anchor = null; }
+    if (fill(dt)) anim = dirty = true;
+    if (season !== turnTo) { const d = turnTo - season, e = d * (1 - Math.exp(-dt / (held ? 60 : 210))), cap = dt * (held ? .012 : .0032); if (painting) tileGen++; season = still() || !ready || Math.abs(d) < .004 ? turnTo : season + clamp(e, -cap, cap); anim = dirty = true; opts.onSeason && opts.onSeason(season, season === turnTo); }
     const pt = mode === 'political' && bakes.p ? 1 : 0;
     if (pol !== pt) { const prev = pol; pol = still() ? pt : pt > pol ? Math.min(pt, pol + dt / 420) : Math.max(pt, pol - dt / 420); anim = true; if ((prev > .5) !== (pol > .5)) dirty = true; }
-    const soak = !ready || revealT > 0; if (soak) labDirty = true; // while it soaks in, every sheet is cut by a mask, so all are painted afresh
-    drawBase(now, soak); if (tile && !still() && now - tile.born < 300) anim = true;
+    const v0 = veil(), soak = !ready || revealT > 0; if (soak) labDirty = true; // while it soaks in, every sheet is cut by a mask, so all are painted afresh
+    drawBase(now, soak); { const tl = tileAt(pol > .5 ? 'p' : 't', season); if (tl) { if (!still() && now - tl.born < 300) anim = true; else tl.under = null; } }
     const moving = drawOverlay(dirty || soak, now, dt, soak); needOv = false;
     if (site && !fly && view.z <= top() && tgt.z <= top()) site = null; { const id = veil() > .5 ? site.id : null; if (id !== openSite) { openSite = id; opts.onSite && opts.onSite(id); } }
     if (view.z !== lastZ) { lastZ = view.z; opts.onView && opts.onView(view.z); }
     if (!ready && fontsOk && bakes.t) { ready = true; revealT = opts.intro && !still() ? now : -1; opts.onReady && opts.onReady(); }
     if (ready && revealT > 0) { const u = (now - revealT) / 2100; if (u < 1) { revealPass(1 - Math.pow(1 - u, 1.7)); anim = true; } else { revealT = -1; opts.onIntroEnd && opts.onIntroEnd(); } } else if (!ready) for (const c of [bctx, ictx, mctx, ctx, lctx]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, bc.width, bc.height); }
-    if (!anim) { scheduleTile(!tile); CU.wake(); CU.sharpen(site); settle(); } clearTimeout(mistTimer); mistTimer = 0;
+    if (rim && (dirty || soak)) frameLines();
+    if (!anim && awake && !v0 && view.z <= fitZ * 1.4) { const n = [0, 1, 2, 3, 4].sort((a, b) => Math.abs(a - season) - Math.abs(b - season)).find(i => !fars.has(i)); if (n !== undefined && (fars.size < (cw <= 760 ? 4 : 5))) { farInk(n); setTimeout(request, 30); } else if (S && !maskC) seasonMask(0, .5); } // the ink of the other seasons, one at a time, while the glass is out and nothing moves
+    if (!anim) { scheduleTile(!tiles[pol > .5 ? 'p' : 't'].size); CU.wake(); CU.sharpen(site); settle(); } clearTimeout(mistTimer); mistTimer = 0;
     if (anim || moving || (journey && !journey.done)) request();
     else { lastT = 0; if (layers.weather && !still() && veil() < 1) mistTimer = setTimeout(request, 1000 / MIST_FPS - 8); } // at rest only the mist wakes the page; without it nothing runs
   }
@@ -2550,19 +2779,19 @@ export function createAtlas(container, opts = {}) {
   // a place first; then a lettered name that has a note
   const pick = (p, touch) => pickPlace(p, touch) || pickName(p, touch ? 7 : 1);
   function pickName(p, e) { for (const [bx, l] of letters) if (bx.some(b => p.sx > b[0] - e && p.sx < b[2] + e && p.sy > b[1] - e && p.sy < b[3] + e)) { const m = Math.floor(bx.length / 2), b = bx[m]; return { id: 'name:' + l.t, x: ((b[0] + b[2]) / 2 - mcx) / view.z + view.x, y: ((b[1] + b[3]) / 2 - mcy) / view.z + view.y }; } return null; }
-  function pickPlace(p, touch) { let best = null, bd = 1e9; if (marks.some(m => m.rx)) { for (const [b, q] of tags) if (p.sx > b[0] - 2 && p.sx < b[2] + 2 && p.sy > b[1] - 3 && p.sy < b[3] + 3) return q; const e = touch ? 12 : 4; for (const m of marks) { if (m.a < .5 || m.p.dot) continue; const d = Math.hypot((m.sx - p.sx) / (m.rx + e), (m.sy - p.sy) / (m.ry + e)) - (m.p.kind === 'lore' ? .5 : 0); if (d < 1 && d < bd) { bd = d; best = m.p; } } return best; } for (const m of marks) { if (m.a < .5) continue; const d = Math.hypot(m.sx - p.sx, m.sy - p.sy); if (d < Math.max(touch ? 24 : 12, m.r + 6) && d < bd) { bd = d; best = m.p; } } if (!best) for (const [b, q] of tags) if (p.sx > b[0] - 2 && p.sx < b[2] + 2 && p.sy > b[1] - 3 && p.sy < b[3] + 3) return q; return best; }
-  function startFly(b) { anchor = null; vel = null; clampV(b); const a = { ...view }, far = Math.abs(Math.log(b.z / a.z)) + Math.hypot(b.x - a.x, b.y - a.y) * a.z / Math.max(200, mw); fly = { a, b, t0: performance.now(), dur: still() ? 0 : clamp(500 + 650 * far, 500, 2000) }; redraw(true); }
+  function pickPlace(p, touch) { let best = null, bd = 1e9; if (marks.some(m => m.rx)) { for (const [b, q] of tags) if (p.sx > b[0] - 2 && p.sx < b[2] + 2 && p.sy > b[1] - 3 && p.sy < b[3] + 3) return q; const e = touch ? 12 : 4; for (const m of marks) { if (m.a < .5 || m.p.dot || m.off) continue; const d = Math.hypot((m.sx - p.sx) / (m.rx + e), (m.sy - p.sy) / (m.ry + e)) - (m.p.kind === 'lore' ? .5 : 0); if (d < 1 && d < bd) { bd = d; best = m.p; } } return best; } for (const m of marks) { if (m.a < .5 || m.off) continue; const d = Math.hypot(m.sx - p.sx, m.sy - p.sy); if (d < Math.max(touch ? 24 : 12, m.r + 6) && d < bd) { bd = d; best = m.p; } } if (!best) for (const [b, q] of tags) if (p.sx > b[0] - 2 && p.sx < b[2] + 2 && p.sy > b[1] - 3 && p.sy < b[3] + 3) return q; return best; }
+  function startFly(b) { anchor = null; vel = null; give = bare ? [0, 0, 0, 0] : [...M]; clampV(b); const a = { ...view }, far = Math.abs(Math.log(b.z / a.z)) + Math.hypot(b.x - a.x, b.y - a.y) * a.z / Math.max(200, mw); fly = { a, b, t0: performance.now(), dur: still() ? 0 : clamp(500 + 650 * far, 500, 2000) }; redraw(true); }
   const ptrs = new Map(); let drag = null, pinch = null, moved = 0, trail = [];
   const inMap = p => { const r = rect(); return p.sx > r[0] && p.sx < r[2] && p.sy > r[1] && p.sy < r[3]; };
-  const onWheel = e => { const p = pos(e); if (!inMap(p)) return; e.preventDefault(); e.stopPropagation(); fly = null; vel = null; zoomAt(p.sx, p.sy, tgt.z * Math.exp(-e.deltaY * (e.deltaMode ? .05 : e.ctrlKey ? .01 : .0016))); };
+  const onWheel = e => { const p = pos(e); if (!inMap(p)) return; e.preventDefault(); e.stopPropagation(); fly = null; vel = null; byHand(); zoomAt(p.sx, p.sy, tgt.z * Math.exp(-e.deltaY * (e.deltaMode ? .05 : e.ctrlKey ? .01 : .0016))); };
   ov.addEventListener('wheel', onWheel, { passive: false });
   ov.addEventListener('pointerdown', e => { ov.setPointerCapture(e.pointerId); const p = pos(e); ptrs.set(e.pointerId, p); anchor = null; stop();
     if (ptrs.size === 1) { moved = 0; trail = [[performance.now(), p.sx, p.sy]]; drag = { sx: p.sx, sy: p.sy, x: view.x, y: view.y }; ov.style.cursor = 'grabbing'; } else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy), z: view.z }; drag = null; moved = 99; } });
   ov.addEventListener('pointermove', e => { const p = pos(e);
     if (!ptrs.has(e.pointerId)) { const h = pick(p), id = h ? h.id : null; if (id !== hov) { hov = id; ov.style.cursor = id ? 'pointer' : 'grab'; labDirty = true; request(); } return; }
     ptrs.set(e.pointerId, p);
-    if (drag) { const dx = p.sx - drag.sx, dy = p.sy - drag.sy; moved = Math.max(moved, Math.hypot(dx, dy)); trail.push([performance.now(), p.sx, p.sy]); if (trail.length > 6) trail.shift(); view.x = drag.x - dx / view.z; view.y = drag.y - dy / view.z; clampV(view); tgt.x = view.x; tgt.y = view.y; redraw(true); }
-    else if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.sx - b.sx, a.sy - b.sy), mx = (a.sx + b.sx) / 2, my = (a.sy + b.sy) / 2, wx = view.x + (mx - mcx) / view.z, wy = view.y + (my - mcy) / view.z; reach(pinch.z * d / pinch.d, wx, wy); const z = clamp(pinch.z * d / pinch.d, zMin(), zMax()); view.z = tgt.z = z; view.x = wx - (mx - mcx) / z; view.y = wy - (my - mcy) / z; clampV(view); tgt.x = view.x; tgt.y = view.y; redraw(true); } });
+    if (drag) { const dx = p.sx - drag.sx, dy = p.sy - drag.sy; moved = Math.max(moved, Math.hypot(dx, dy)); trail.push([performance.now(), p.sx, p.sy]); if (trail.length > 6) trail.shift(); if (moved >= 6) byHand(); view.x = drag.x - dx / view.z; view.y = drag.y - dy / view.z; clampV(view); tgt.x = view.x; tgt.y = view.y; redraw(true); }
+    else if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.sx - b.sx, a.sy - b.sy), mx = (a.sx + b.sx) / 2, my = (a.sy + b.sy) / 2, wx = view.x + (mx - mcx) / view.z, wy = view.y + (my - mcy) / view.z; byHand(); reach(pinch.z * d / pinch.d, wx, wy); const z = clamp(pinch.z * d / pinch.d, zMin(), zMax()); view.z = tgt.z = z; view.x = wx - (mx - mcx) / z; view.y = wy - (my - mcy) / z; clampV(view); tgt.x = view.x; tgt.y = view.y; redraw(true); } });
   const up = e => { if (!ptrs.has(e.pointerId)) return; const p = pos(e); ptrs.delete(e.pointerId);
     if (ptrs.size === 0) { if (pinch) request(); if (drag && moved < 6 && e.type === 'pointerup') { const h = pick(p, e.pointerType === 'touch'); sel = h ? h.id : null; opts.onSelect && opts.onSelect(h || null); labDirty = true; request(); const o = h && opts.pickFly && opts.pickFly(); if (o) startFly({ x: h.x + o[0] / view.z, y: h.y + o[1] / view.z, z: view.z }); }
       else if (drag && trail.length > 2) { const a = trail[0], b = trail[trail.length - 1], T = Math.max(16, b[0] - a[0]); if (performance.now() - b[0] < 60) { vel = [clamp((b[1] - a[1]) / T, -2.4, 2.4), clamp((b[2] - a[2]) / T, -2.4, 2.4)]; request(); } }
@@ -2570,11 +2799,11 @@ export function createAtlas(container, opts = {}) {
     else { const q = [...ptrs.values()][0]; pinch = null; drag = { sx: q.sx, sy: q.sy, x: view.x, y: view.y }; } };
   ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
   ov.addEventListener('pointerleave', () => { if (hov && !ptrs.size) { hov = null; labDirty = true; request(); } });
-  ov.addEventListener('dblclick', e => { const p = pos(e); if (inMap(p)) zoomAt(p.sx, p.sy, tgt.z * 2); });
+  ov.addEventListener('dblclick', e => { const p = pos(e); if (inMap(p)) { byHand(); zoomAt(p.sx, p.sy, tgt.z * 2); } });
   ov.addEventListener('keydown', e => { const st = 90 / view.z, k = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key]; if (k) { e.preventDefault(); startFly({ x: view.x + k[0], y: view.y + k[1], z: view.z }); } else if (e.key === '+' || e.key === '=') api.zoom(1.5); else if (e.key === '-') api.zoom(1 / 1.5); else if (e.key === '0') api.fit(); else if (e.key === 'Escape' && site) leave(); });
 
   Promise.race([Promise.all(['16px "IM Fell English SC"', '16px "IM Fell English"', 'italic 16px "IM Fell English"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]).catch(() => {}).then(() => { fontsOk = true; for (const k in CWD) delete CWD[k]; redraw(false); });
-  getShared().then(sh => { if (!alive) return; S = sh; resize(); bake('t'); }).catch(err => console.error('[true-north] ' + (err && err.message || err)));
+  getShared().then(sh => { if (!alive) return; S = sh; resize(); bake('t', Math.round(season)); }).catch(err => console.error('[true-north] ' + (err && err.message || err)));
 
   const api = {
     // opens a close-up, or one named part of it; leaveSite goes back out to the map around it
@@ -2595,11 +2824,17 @@ export function createAtlas(container, opts = {}) {
     showWays(on, box) { ways = !!on; labDirty = true; if (on && box) startFly(boxView(box)); redraw(false); },
     // draws the round pole plate into a page canvas once the map data has loaded
     polarInset(cv, css) { const go = () => { if (alive && S && fontsOk) paintPolarInset(cv, css, Math.min(2, window.devicePixelRatio || 1), S.geo.coast); else if (alive) setTimeout(go, 200); }; go(); },
-    setMode(m) { mode = m === 'political' ? 'political' : 'terrain'; if (mode === 'political') { clearTimeout(polTimer); bake('p'); } redraw(true); },
+    setMode(m) { mode = m === 'political' ? 'political' : 'terrain'; if (mode === 'political') { clearTimeout(polTimer); const [lo, f, hi] = stopAt(); bake('p', lo); if (f) bake('p', hi); } else { const [lo, f, hi] = stopAt(); bake('t', lo); if (f) bake('t', hi); } if (awake) bakeAll(false); redraw(true); },
+    // the year: 0 the long summer, 1 autumn, 2 snow on Winterfell, 3 winter has come, 4 a cruel winter. held: a hand is on the glass, so the map follows it closely
+    setSeason(w, h) { turnTo = clamp(w, 0, 4); held = !!h; const lo = Math.min(4, Math.floor(turnTo + 1e-6)), which = mode === 'political' ? 'p' : 't'; bake(which, lo); if (turnTo > lo + .002) bake(which, lo + 1); request(); }, season: () => season,
+    // the glass came out (true) or went away again: only then are the other seasons painted in full
+    wakeSeasons(on) { if (awake === !!on) return; awake = !!on; if (awake) { clearTimeout(lightTimer); if (S) bakeAll(false); request(); } else { for (const i of [...fars.keys()]) if (Math.abs(i - turnTo) >= 1) fars.delete(i); for (const T of [tiles.t, tiles.p]) for (const k of [...T.keys()]) if (k !== turnTo) T.delete(k); } }, degreesAt: id => { const p = findPlace(id); return p ? tempAt(p.x, p.y, season) : null; },
     refit() { resize(); },
-    where: () => ({ ...view }), look: () => ({ marks: marks.filter(m => m.a > .5).map(m => [m.p.id, m.sx, m.sy, m.r]), names: tags.map(t => t[1].id), letters: letters.map(([b, l]) => [l.t, b]) }), // for the checks
-    idle: () => !!S && ready && !tileTimer && !painting && !CU.painting && !settleT && !fly && !raf && pol === (mode === 'political' ? 1 : 0),
-    destroy() { alive = false; clearTimeout(settleT); CU.drop(); cancelAnimationFrame(raf); clearTimeout(tileTimer); clearTimeout(polTimer); clearTimeout(mistTimer); ro.disconnect(); ov.removeEventListener('wheel', onWheel); for (const c of sheets) c.remove(); },
+    // the page has cleared everything that lay over the map (true) or brought it back: only the names are laid out again
+    setBare(on) { if (bare === !!on) return; bare = !!on; if (!bare) frameLines(); labDirty = true; request(); },
+    where: () => ({ ...view }), look: () => ({ marks: marks.filter(m => m.a > .5 && !m.off).map(m => [m.p.id, m.sx, m.sy, m.r]), names: tags.map(t => t[1].id), letters: letters.map(([b, l]) => [l.t, b]) }), // for the checks
+    idle: () => !!S && ready && season === turnTo && !tileTimer && !painting && !CU.painting && !settleT && !fly && !raf && pol === (mode === 'political' ? 1 : 0),
+    destroy() { alive = false; clearTimeout(settleT); CU.drop(); cancelAnimationFrame(raf); clearTimeout(tileTimer); clearTimeout(polTimer); clearTimeout(lightTimer); clearTimeout(mistTimer); ro.disconnect(); ov.removeEventListener('wheel', onWheel); for (const c of sheets) c.remove(); if (rim) rim.remove(); },
   };
   return api;
 }

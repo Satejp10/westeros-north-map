@@ -47,7 +47,7 @@ export const GLYPH = {
 const low = t => t.replace(/^(The|Beyond) /, m => m.toLowerCase()), up = t => t[0].toUpperCase() + t.slice(1);
 const bboxOf = pts => pts.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
 
-export function buildIndex({ PLACES = [], LABELS = [], JOURNEYS = [], KINGDOMS = [], DETAILS = [], WAYS = [] }) {
+export function buildIndex({ PLACES = [], LABELS = [], JOURNEYS = [], KINGDOMS = [], DETAILS = [], WAYS = [], COLD = null }) {
   const out = [], whereOf = p => p.region || KINGDOMS[p.k] || '';
   const add = (e, others = [], words = '') => {
     e.full = norm(e.name); e.names = [e.name, ...others].map((t, i) => { const s = bare(norm(t)); return { s, j: join(s), w: s.split(' '), off: i ? .5 : 0 }; });
@@ -73,6 +73,7 @@ export function buildIndex({ PLACES = [], LABELS = [], JOURNEYS = [], KINGDOMS =
   }
   for (const t of ['Beyond the Wall', 'The far north', 'All Westeros']) if (!seen.has(t)) add({ id: 'view:' + t, type: 'view', name: t, what: t === 'All Westeros' ? 'The whole map' : t === 'Beyond the Wall' ? 'Region north of the Wall' : 'The map from the Frostfangs to the pole', where: '', glyph: 'land', tag: 'canon', rank: 1, box: VIEWS[t] }, ALSO[t]);
   if (WAYS.length) add({ id: 'ways', type: 'ways', name: 'Ways past the Wall', what: `All ${WAYS.length} crossings, shown together`, where: '', glyph: 'wall', tag: 'canon', rank: 1, text: '' }, ALSO.ways);
+  if (COLD) add({ id: 'cold', type: 'cold', name: 'How cold is it?', what: 'The year from the long summer to a cruel winter, with the degrees', where: '', glyph: 'tale', tag: 'canon', rank: 2.5, text: '' }, ['Seasons', 'Temperatures', 'Degrees', 'Weather', 'Snow', 'Winter has come', 'Winter is coming'], 'summer autumn thermometer glass cold climate white raven');
   for (const j of JOURNEYS) { const nm = id => (PLACES.find(p => p.id === id) || {}).name || '', a = nm(j.stops[0]), z = nm(j.stops[j.stops.length - 1]); add({ id: 'trip:' + j.id, type: 'trip', trip: j.id, name: j.name, what: `Journey from ${low(a)} to ${low(z)}`, where: '', glyph: 'trip', tag: j.legend ? 'legend' : 'canon', rank: 1.5, text: [j.note, ...(j.stopNames || [])].filter(Boolean).join('. ') }, ALSO[j.id], 'journey route travel'); }
   for (const d of DETAILS) { const host = PLACES.find(p => p.id === d.inside); add({ glyph: 'keep', rank: 3.2, tag: 'canon', what: 'Place', ...d, type: 'detail', where: d.where || (host ? 'inside ' + low(host.name) : '') }, d.also || [], d.words || ''); }
   return out;
